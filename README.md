@@ -39,6 +39,16 @@ pnpm lint
 pnpm build
 ```
 
+## Download for Windows
+
+Download the versioned Windows x64 portable ZIP from [GitHub Releases](https://github.com/wangtudou624-code/wavebench-timing-editor/releases). Extract the entire archive, then double-click `启动编辑器.cmd`. It includes its own Node.js runtime, needs no installation or administrator rights, and serves the editor only on `127.0.0.1`.
+
+To build the same portable package from source on Windows x64:
+
+```bash
+pnpm build:portable
+```
+
 ## What the repository contains
 
 - `app/page.tsx`: the visual timing editor and its persisted waveform model.
@@ -47,6 +57,7 @@ pnpm build
 - `app/timing-cursors.ts`: arbitrary cursors, colors, layout, and pair comparison.
 - `tests/`: deterministic tests for editor state and interactive control contracts.
 - `public/`: the application icon and social-preview artwork.
+- `portable/`: reproducible Windows x64 portable-package builder and local-only server.
 
 ## License
 

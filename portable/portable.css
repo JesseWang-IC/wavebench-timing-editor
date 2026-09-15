@@ -1,0 +1,5 @@
+/* Use local system fonts so the portable package is fully offline. */
+:root {
+  --font-geist-sans: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", Arial, sans-serif;
+  --font-geist-mono: Consolas, "Courier New", monospace;
+}

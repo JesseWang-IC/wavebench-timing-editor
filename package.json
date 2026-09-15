@@ -18,6 +18,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:portable": "node portable/build.mjs",
     "start": "next start",
     "test": "node --test --experimental-strip-types tests/*.test.mjs",
     "lint": "eslint . --ignore-pattern .next"
@@ -31,9 +32,11 @@
     "@types/node": "22.19.19",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "6.0.2",
     "eslint": "9.39.4",
     "eslint-config-next": "16.2.6",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "vite": "8.0.13"
   },
   "type": "module"
 }
