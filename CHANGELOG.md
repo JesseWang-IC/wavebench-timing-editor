@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.7.0 — 2026-12-17
+
+- Added a zero-dependency **MCP Server (`mcp/server.mjs`)** over stdio JSON-RPC 2.0 so AI coding agents (Antigravity, Claude Code, Cursor, Codex, Windsurf) can directly create and edit digital timing diagrams and register bitfields, validate schemas, instantiate IC templates, and render standalone SVGs.
+- Added LLM-friendly shorthand `cells` expansion, signal-name annotation binding, end-to-end MCP stdio integration tests (`tests/mcp-server.test.mjs`), and a dedicated LLM integration guide (`docs/MCP-GUIDE.md`).
+
 ## v0.6.0 — 2026-12-17
 
 - Redesigned the editor into an Analog Canvas-inspired multi-tab workstation with a 2-tier pure-white toolbar, document tab strip, searchable sidebars, soft-card property inspector, Light/Dark theme toggle, and bottom-right grid & zoom pills.

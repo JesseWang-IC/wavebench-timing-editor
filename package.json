@@ -1,6 +1,6 @@
 {
   "name": "wavebench-timing-editor",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "license": "AGPL-3.0-only",
@@ -15,11 +15,15 @@
   "engines": {
     "node": ">=22.13.0"
   },
+  "bin": {
+    "wavebench-mcp": "./mcp/server.mjs"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "mcp": "node --experimental-strip-types mcp/server.mjs",
     "build:portable": "node portable/build.mjs",
     "test": "node --test --experimental-strip-types tests/*.test.mjs"
   },
