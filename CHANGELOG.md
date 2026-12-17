@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.7.1 — 2026-12-17
+
+- Added direct inline document renaming for both Timing and Register Bitfield diagrams across three synchronized entry points: artboard header click-to-edit, document tab double-click / `F2` inline rename, and global Inspector title field.
+
 ## v0.7.0 — 2026-12-17
 
 - Added a zero-dependency **MCP Server (`mcp/server.mjs`)** over stdio JSON-RPC 2.0 so AI coding agents (Antigravity, Claude Code, Cursor, Codex, Windsurf) can directly create and edit digital timing diagrams and register bitfields, validate schemas, instantiate IC templates, and render standalone SVGs.
