@@ -1,20 +1,12 @@
-export type ClockArrowDirection = 'up' | 'down';
-export type ClockArrowTool = 'move' | ClockArrowDirection | 'erase';
-export type ClockArrows = Record<string, ClockArrowDirection>;
+import type { ClockArrowDirection, ClockArrows, ClockEdge } from './types.ts';
 
-export type ClockEdge = {
-  key: string;
-  cycle: number;
-  time: number;
-  level: 0 | 1;
-};
+export type ClockArrowTool = 'move' | ClockArrowDirection | 'erase';
 
 type ClockTiming = { delay: number; period: number; high: number };
 
-// Keep the existing clock renderer's limit, including for very small periods.
 const MAX_CLOCK_CYCLES = 2000;
 
-function isClockEdgeKey(key: string) {
+function isClockEdgeKey(key: string): boolean {
   if (!/^[rf](0|[1-9]\d{0,3})$/.test(key)) return false;
   return Number(key.slice(1)) < MAX_CLOCK_CYCLES;
 }
@@ -34,30 +26,51 @@ export function setClockArrow(
   direction: ClockArrowDirection | 'erase',
 ): ClockArrows | undefined {
   if (!isClockEdgeKey(key)) return arrows;
-  const next = { ...arrows };
+  const next: ClockArrows = { ...arrows };
   if (direction === 'erase') delete next[key];
   else next[key] = direction;
   return Object.keys(next).length ? next : undefined;
 }
 
+export function clampClockHigh(high: number, period: number): number {
+  if (!Number.isFinite(period) || period <= 0) return 1;
+  const minHigh = Math.min(period * 0.05, 0.0001);
+  const maxHigh = period * 0.9999;
+  const safeHigh = Number.isFinite(high) && high > 0 ? high : period / 2;
+  return Math.min(maxHigh, Math.max(minHigh, safeHigh));
+}
+
 export function buildClockEdges(signal: ClockTiming, duration: number): ClockEdge[] {
   if (
     ![signal.delay, signal.period, signal.high, duration].every(Number.isFinite)
-    || signal.period <= 0 || signal.high <= 0 || signal.delay < 0 || duration <= 0
-  ) return [];
+    || signal.period <= 0
+    || signal.high <= 0
+    || signal.delay < 0
+    || duration <= 0
+  ) {
+    return [];
+  }
 
+  // Prevent zero-width spikes when high >= period.
+  const effectiveHigh = Math.min(signal.high, signal.period * 0.999999);
   const transitions: ClockEdge[] = [];
+
   for (
     let rise = signal.delay, cycle = 0;
-    rise <= duration && cycle < MAX_CLOCK_CYCLES;
+    rise <= duration + 1e-9 && cycle < MAX_CLOCK_CYCLES;
     rise += signal.period, cycle += 1
   ) {
-    // Identify the cycle and polarity, not its time or row, so annotations
-    // follow delay, duty-cycle, period and row-order changes.
-    transitions.push({ key: `r${cycle}`, cycle, time: rise, level: 1 });
-    const fall = rise + signal.high;
-    if (fall <= duration) transitions.push({ key: `f${cycle}`, cycle, time: fall, level: 0 });
+    const rTime = Math.min(duration, Number(rise.toFixed(9)));
+    transitions.push({ key: `r${cycle}`, cycle, time: rTime, level: 1 });
+    const fall = rise + effectiveHigh;
+    if (fall <= duration + 1e-9 && effectiveHigh < signal.period - 1e-9) {
+      const fTime = Math.min(duration, Number(fall.toFixed(9)));
+      if (fTime > rTime + 1e-9) {
+        transitions.push({ key: `f${cycle}`, cycle, time: fTime, level: 0 });
+      }
+    }
   }
+
   transitions.sort((a, b) => a.time - b.time);
   let level: 0 | 1 = 0;
   return transitions.filter((edge) => {
@@ -67,10 +80,8 @@ export function buildClockEdges(signal: ClockTiming, duration: number): ClockEdg
   });
 }
 
-export function buildClockArrowPath(direction: ClockArrowDirection) {
-  // Compact arrowhead proportions in a 20-unit-high clock row.
-  // The existing vertical clock edge is the shaft; only add the black head.
+export function buildClockArrowPath(direction: ClockArrowDirection): string {
   return direction === 'up'
-    ? 'M -3 12 L 0 3 L 3 12 C 1 11 -1 11 -3 12 Z'
-    : 'M -3 8 L 0 17 L 3 8 C 1 9 -1 9 -3 8 Z';
+    ? 'M -3.2 11.5 L 0 2.5 L 3.2 11.5 C 1 10.4 -1 10.4 -3.2 11.5 Z'
+    : 'M -3.2 8.5 L 0 17.5 L 3.2 8.5 C 1 9.6 -1 9.6 -3.2 8.5 Z';
 }

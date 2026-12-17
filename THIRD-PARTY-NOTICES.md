@@ -1,14 +1,11 @@
-# Third-party notices
+# Third-Party Notices
 
-WaveBench depends on third-party open-source software. Each component remains under its own copyright and license terms.
+WaveBench includes or depends on the following open-source software, each governed by its own license terms:
 
-Runtime dependencies:
+- **React & React DOM** — MIT License (Meta Platforms, Inc. and affiliates)
+- **@fontsource/inter** — SIL Open Font License 1.1 (Rasmus Andersson / Fontsource contributors)
+- **Vite** — MIT License (Evan You and Vite contributors)
+- **TypeScript** — Apache-2.0 License (Microsoft Corporation)
+- **Node.js** (bundled in the Windows portable edition) — MIT and third-party licenses (OpenJS Foundation and Node.js contributors)
 
-- [Next.js](https://github.com/vercel/next.js) — MIT License.
-- [React](https://github.com/facebook/react) and React DOM — MIT License.
-
-Development dependencies include TypeScript and ESLint-related packages under their respective licenses. Exact dependency versions and transitive packages are recorded in `pnpm-lock.yaml`; installed packages include their own license metadata and notices.
-
-The Windows portable package also includes Vite build output and a Node.js runtime. Its archive contains an exact dependency-license inventory and the Node.js license text.
-
-The GNU AGPL license for WaveBench does not replace or remove third-party notices. No source code from the Analog Canvas repository is included; its repository structure and public licensing presentation were used as a reference for organizing this release.
+The Windows portable edition automatically bundles exact license texts for every shipped dependency in its `licenses/` directory and `THIRD-PARTY-NOTICES.txt`.

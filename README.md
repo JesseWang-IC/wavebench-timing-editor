@@ -1,84 +1,52 @@
 # WaveBench
 
-WaveBench is a local-first, visual digital timing-diagram editor for the web. It focuses on direct manipulation: add clock and data rows, drag timing parameters, annotate edges, merge adjacent data cells, and compare events with configurable cursors.
+WaveBench is a local-first, visual digital timing-diagram editor built for IC and digital hardware engineers. It runs as a crisp, full-viewport EDA-style workstation with light/dark theme switching, direct waveform manipulation, timing constraint annotations, and publication-grade SVG/PNG export.
 
-Version **v0.4.0** intentionally contains only the visual editor. The WaveDrom/WaveJSON advanced editor and its runtime dependencies are not included.
+## Highlights (v0.6.0)
 
-![WaveBench visual timing editor](public/og.png)
+- **Multi-Tab IC Drafting Studio (Analog Canvas Chrome + WaveDrom Canvas)**:
+  - Open and edit multiple **Timing Diagrams** and **Register / Instruction Bitfield Diagrams** side by side.
+  - Centered Datasheet Artboard with lossless overall zoom (`Ctrl+Wheel`), independent time-axis zoom (`Alt+Wheel`), Light/Dark theme switch, and background grid toggle.
+- **Three Timing Signal Primitives + Time Breaks**:
+  - **Clock (`CLK`)**: Period, high time, delay, drag handles, and per-edge rising/falling arrow markers.
+  - **Single-bit Control (`BIT`)**: Non-periodic arbitrary `0 / 1 / X / Z` segments with WaveDrom sloped transitions, click-to-insert edges, double-click flip, and draggable edges.
+  - **Data Bus (`BUS`)**: WaveDrom soft pastel fills, per-cell vector `<tspan>` subscripts (`D0₁`, `tₛᵤ`), `Data / X / Z` bus states, and non-destructive merge/split.
+  - **Time Break / Gap (`//`)**: Double-S-wave omission markers slicing cleanly across all rows.
+- **Visual Register / Bitfield Editor (`reg` mode)**:
+  - `8 / 16 / 32 / 64-bit` widths, multi-lane layout, `MSB`-left/right toggle, automatic `[msb:lsb]` numbering, per-bit ticks, binary opcode spread, `Reserved` hatching, `RW/RO` + reset values, multi-line notes, and merge/split/reorder.
+- **Inter-Edge Timing Annotations & Cursors**:
+  - **Dimension bars** (`t_su`, `t_h`, `t_pd`) and **causal curved arrows** (`t_co`) with magnetic edge snapping.
+  - Arbitrary colored **Cursors** with `Δt` and reciprocal frequency (`MHz` / `GHz`) readout, **60-step Undo / Redo**, and switchable time units (`ps`, `ns`, `μs`, `ms`, `UI`, `cyc`).
+- **Datasheet / PPT Export**:
+  - Export standalone vector **SVG**, high-DPI **PNG (`2x/3x/4x`)**, or **copy PNG directly to clipboard** for both timing and bitfield diagrams.
+- **Local-First & v0.4 Compatible**:
+  - Built-in IC templates (`SerDes 4:1 Mux`, `SPI Mode-0`, `AXI4-Lite Write`, `Blank`) and JSON archive import/export compatible with WaveBench v0.4.
 
-## Highlights
+## Run Locally
 
-- Visual timing editing: configure period, high time, delay, total time range, and snap step.
-- Clock and data rows: add, rename, reorder by drag-and-drop, and edit with keyboard-accessible controls.
-- Data regions: name and color individual cells, merge repeatedly to form wider regions, and split while recovering the underlying cell values.
-- Timing analysis: add any number of colored cursors, drag them on the canvas, and compare any selected pair.
-- Clock-edge annotations: place upward or downward arrows on individual rising or falling edges.
-- Portable projects: save named waveform snapshots in the browser and import or export JSON files.
-- Local-first privacy: waveform content stays in the current browser unless the user explicitly exports a JSON file.
-
-## Project ownership and privacy
-
-WaveBench saves the active canvas and named snapshots in browser-local storage. This is device- and browser-profile-specific convenience storage, not a cloud backup. Clearing site data can remove it, so important work should be exported as JSON.
-
-The repository contains source code and sample defaults only. It does not contain a user's saved canvas, browser profile, account data, build output, or private deployment identifiers.
-
-## Run locally
-
-Requires Node.js 22.13 or newer and pnpm 11.19 or newer.
-
-```bash
-pnpm install --frozen-lockfile
-pnpm dev
-```
-
-Open the local URL shown in the terminal. Production validation is available with:
+Requires Node.js 22.13 or newer.
 
 ```bash
-pnpm test
-pnpm lint
-pnpm build
+npm install
+npm run dev
 ```
 
-## Download for Windows
-
-Download the versioned Windows x64 portable ZIP from [GitHub Releases](https://github.com/wangtudou624-code/wavebench-timing-editor/releases). Extract the entire archive, then double-click `启动编辑器.cmd`. It includes its own Node.js runtime, needs no installation or administrator rights, and serves the editor only on `127.0.0.1`.
-
-To build the same portable package from source on Windows x64:
+Validation & production build:
 
 ```bash
-pnpm build:portable
+npm test
+npm run build
 ```
 
-## What the repository contains
+Build the Windows x64 portable ZIP:
 
-- `app/page.tsx`: the visual timing editor and its persisted waveform model.
-- `app/data-cells.ts`: data-cell names, colors, merge groups, and split behavior.
-- `app/clock-edges.ts`: stable clock-edge identities and arrow annotations.
-- `app/timing-cursors.ts`: arbitrary cursors, colors, layout, and pair comparison.
-- `tests/`: deterministic tests for editor state and interactive control contracts.
-- `public/`: the application icon and social-preview artwork.
-- `portable/`: reproducible Windows x64 portable-package builder and local-only server.
+```bash
+npm run build:portable
+```
 
 ## License
 
 Copyright © 2026 WaveBench contributors.
 
-Except where otherwise noted, WaveBench is licensed under the [GNU Affero General Public License v3.0 only](LICENSE.md) (`AGPL-3.0-only`). Modified versions that are distributed or made available for remote network interaction must provide their Corresponding Source under the same license. Third-party dependencies and assets retain their respective copyright and license terms; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
-
-The interactive editor provides an in-product link to its source and license notice. The software is provided without warranty, as described in the license.
-
-## Citation
-
-If you use WaveBench in research, teaching, or another publication, cite:
-
-> WaveBench contributors. *WaveBench Timing Editor*. 2026. Source code: https://github.com/wangtudou624-code/wavebench-timing-editor
-
-```bibtex
-@software{wavebench2026,
-  author = {{WaveBench contributors}},
-  title = {WaveBench Timing Editor},
-  year = {2026},
-  url = {https://github.com/wangtudou624-code/wavebench-timing-editor},
-  version = {0.4.0}
-}
-```
+Licensed under the [GNU Affero General Public License v3.0 only](LICENSE.md) (`AGPL-3.0-only`).
+Source repository: https://github.com/JesseWang-IC/wavebench-timing-editor

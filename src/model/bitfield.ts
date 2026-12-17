@@ -1,0 +1,254 @@
+export const BITFIELD_COLORS = [
+  { name: '白', value: 'white', fillLight: '#ffffff', fillDark: '#1b202b' },
+  { name: '青', value: 'cyan', fillLight: '#dbfcf9', fillDark: '#17383a' },
+  { name: '粉', value: 'rose', fillLight: '#fde1e1', fillDark: '#472226' },
+  { name: '蓝', value: 'blue', fillLight: '#d8eeff', fillDark: '#1b3552' },
+  { name: '绿', value: 'green', fillLight: '#daf7d6', fillDark: '#1b3a26' },
+  { name: '黄', value: 'yellow', fillLight: '#fff6c4', fillDark: '#453618' },
+  { name: '紫', value: 'purple', fillLight: '#f0dcff', fillDark: '#36234d' },
+] as const;
+
+export type BitfieldColorKey = (typeof BITFIELD_COLORS)[number]['value'];
+
+export type BitfieldField = {
+  id: string;
+  bits: number;
+  name: string;
+  attr?: string;
+  reset?: string;
+  note?: string;
+  color: BitfieldColorKey;
+  reserved?: boolean;
+};
+
+export type BitfieldDocument = {
+  title: string;
+  totalBits: number;
+  lanes: number;
+  msbLeft: boolean;
+  showAttrRow: boolean;
+  fields: BitfieldField[];
+};
+
+export type ComputedBitfieldCell = {
+  field: BitfieldField;
+  index: number;
+  msb: number;
+  lsb: number;
+  laneIndex: number;
+  laneOffsetBits: number;
+  laneBits: number;
+};
+
+export function getBitfieldFill(color: BitfieldColorKey, theme: 'light' | 'dark'): string {
+  const found = BITFIELD_COLORS.find((c) => c.value === color) ?? BITFIELD_COLORS[0];
+  return theme === 'dark' ? found.fillDark : found.fillLight;
+}
+
+export function normalizeBitfieldColor(value: unknown): BitfieldColorKey {
+  if (typeof value === 'string' && BITFIELD_COLORS.some((c) => c.value === value)) {
+    return value as BitfieldColorKey;
+  }
+  return 'white';
+}
+
+export function normalizeBitfieldDocument(value: unknown): BitfieldDocument | null {
+  if (!value || typeof value !== 'object') return null;
+  const rec = value as Partial<BitfieldDocument>;
+  if (!Array.isArray(rec.fields) || rec.fields.length === 0) return null;
+
+  const totalBits =
+    typeof rec.totalBits === 'number' && Number.isInteger(rec.totalBits) && rec.totalBits >= 4 && rec.totalBits <= 128
+      ? rec.totalBits
+      : 32;
+  const lanes =
+    typeof rec.lanes === 'number' && Number.isInteger(rec.lanes) && rec.lanes >= 1 && rec.lanes <= 4
+      ? rec.lanes
+      : 1;
+
+  const seen = new Set<string>();
+  const fields: BitfieldField[] = rec.fields.flatMap((item, idx) => {
+    if (!item || typeof item !== 'object') return [];
+    const f = item as Partial<BitfieldField>;
+    const bits = typeof f.bits === 'number' && Number.isInteger(f.bits) && f.bits >= 1 && f.bits <= 128 ? f.bits : 1;
+    let id = typeof f.id === 'string' && f.id.trim() ? f.id : `bf-${idx}`;
+    while (seen.has(id)) id = `${id}-${idx}`;
+    seen.add(id);
+    return [
+      {
+        id,
+        bits,
+        name: typeof f.name === 'string' ? f.name : '',
+        attr: typeof f.attr === 'string' ? f.attr : '',
+        reset: typeof f.reset === 'string' ? f.reset : '',
+        note: typeof f.note === 'string' ? f.note : '',
+        color: normalizeBitfieldColor(f.color),
+        reserved: f.reserved === true ? true : undefined,
+      },
+    ];
+  });
+
+  if (!fields.length) return null;
+  return {
+    title: typeof rec.title === 'string' && rec.title.trim() ? rec.title.trim() : 'Register Bitfield',
+    totalBits,
+    lanes,
+    msbLeft: rec.msbLeft !== false,
+    showAttrRow: rec.showAttrRow !== false,
+    fields,
+  };
+}
+
+/**
+ * Computes exact [msb:lsb] bit indices for every field in visual order.
+ * Fields are stored in visual order (MSB -> LSB when msbLeft is true).
+ */
+export function computeBitfieldLayout(doc: BitfieldDocument): {
+  cells: ComputedBitfieldCell[];
+  usedBits: number;
+  overflow: boolean;
+  bitsPerLane: number;
+} {
+  const usedBits = doc.fields.reduce((sum, f) => sum + f.bits, 0);
+  const effectiveTotal = Math.max(doc.totalBits, usedBits);
+  const lanes = Math.max(1, doc.lanes);
+  const bitsPerLane = Math.ceil(effectiveTotal / lanes);
+
+  const cells: ComputedBitfieldCell[] = [];
+  let cursorFromStart = 0;
+
+  doc.fields.forEach((field, index) => {
+    const startOffset = cursorFromStart;
+    const endOffset = cursorFromStart + field.bits - 1;
+    cursorFromStart += field.bits;
+
+    const msb = doc.msbLeft ? effectiveTotal - 1 - startOffset : endOffset;
+    const lsb = doc.msbLeft ? effectiveTotal - 1 - endOffset : startOffset;
+
+    const laneIndex = Math.min(lanes - 1, Math.floor(startOffset / bitsPerLane));
+    const laneOffsetBits = startOffset - laneIndex * bitsPerLane;
+    cells.push({
+      field,
+      index,
+      msb,
+      lsb,
+      laneIndex,
+      laneOffsetBits,
+      laneBits: bitsPerLane,
+    });
+  });
+
+  return {
+    cells,
+    usedBits,
+    overflow: usedBits > doc.totalBits,
+    bitsPerLane,
+  };
+}
+
+export function splitBitfieldField(doc: BitfieldDocument, fieldId: string): BitfieldDocument {
+  const idx = doc.fields.findIndex((f) => f.id === fieldId);
+  if (idx < 0) return doc;
+  const target = doc.fields[idx];
+  if (target.bits < 2) return doc;
+  const leftBits = Math.floor(target.bits / 2);
+  const rightBits = target.bits - leftBits;
+  const next = [...doc.fields];
+  next.splice(
+    idx,
+    1,
+    { ...target, bits: leftBits },
+    {
+      id: `bf-${crypto.randomUUID().slice(0, 8)}`,
+      bits: rightBits,
+      name: target.reserved ? '' : `${target.name || 'FIELD'}_L`,
+      attr: target.attr,
+      reset: '',
+      note: '',
+      color: target.color,
+      reserved: target.reserved,
+    },
+  );
+  return { ...doc, fields: next };
+}
+
+export function mergeBitfieldWithNeighbor(
+  doc: BitfieldDocument,
+  fieldId: string,
+  direction: 'left' | 'right',
+): BitfieldDocument {
+  const idx = doc.fields.findIndex((f) => f.id === fieldId);
+  const neighborIdx = direction === 'left' ? idx - 1 : idx + 1;
+  if (idx < 0 || neighborIdx < 0 || neighborIdx >= doc.fields.length) return doc;
+  const current = doc.fields[idx];
+  const neighbor = doc.fields[neighborIdx];
+  const merged: BitfieldField = {
+    ...current,
+    bits: current.bits + neighbor.bits,
+  };
+  const next = [...doc.fields];
+  const start = Math.min(idx, neighborIdx);
+  next.splice(start, 2, merged);
+  return { ...doc, fields: next };
+}
+
+export function createRvvLoadBitfieldTemplate(): BitfieldDocument {
+  return {
+    title: 'RVV Vector Load Instruction (32-bit)',
+    totalBits: 32,
+    lanes: 1,
+    msbLeft: true,
+    showAttrRow: false,
+    fields: [
+      { id: 'bf-nf', bits: 3, name: 'nf', color: 'white', note: 'fields' },
+      { id: 'bf-mop', bits: 3, name: 'mop', color: 'white', note: '000 unit\n010 strided' },
+      { id: 'bf-vm', bits: 1, name: 'vm', color: 'white', note: 'mask' },
+      { id: 'bf-lumop', bits: 5, name: 'lumop', color: 'white', note: '00000 norm\n10000 ff' },
+      { id: 'bf-rs1', bits: 5, name: 'rs1', color: 'cyan', note: 'base address' },
+      { id: 'bf-width', bits: 3, name: 'width', color: 'white', note: 'EEW' },
+      { id: 'bf-vd', bits: 5, name: 'vd', color: 'rose', note: 'destination of load' },
+      { id: 'bf-op', bits: 7, name: '0000111', color: 'white', note: 'LOAD-FP opcode' },
+    ],
+  };
+}
+
+export function createPllCsrBitfieldTemplate(): BitfieldDocument {
+  return {
+    title: 'PLL_CTRL_REG (Offset 0x04 · 32-bit CSR)',
+    totalBits: 32,
+    lanes: 1,
+    msbLeft: true,
+    showAttrRow: true,
+    fields: [
+      { id: 'bf-rsvd', bits: 8, name: 'Reserved', attr: 'RO', reset: '0x00', color: 'white', reserved: true, note: 'Write ignored' },
+      { id: 'bf-lock', bits: 1, name: 'LOCK', attr: 'RO', reset: '0', color: 'green', note: 'PLL locked' },
+      { id: 'bf-byp', bits: 1, name: 'BYPASS', attr: 'RW', reset: '0', color: 'yellow', note: 'Bypass PLL' },
+      { id: 'bf-pdiv', bits: 6, name: 'POSTDIV', attr: 'RW', reset: '0x02', color: 'blue', note: 'Output divider' },
+      { id: 'bf-fbdiv', bits: 10, name: 'FBDIV', attr: 'RW', reset: '0x040', color: 'cyan', note: 'Feedback N[9:0]' },
+      { id: 'bf-rdiv', bits: 5, name: 'REFDIV', attr: 'RW', reset: '0x01', color: 'purple', note: 'Ref divider M' },
+      { id: 'bf-en', bits: 1, name: 'EN', attr: 'RW', reset: '1', color: 'rose', note: 'Enable' },
+    ],
+  };
+}
+
+export function createSpiFrameBitfieldTemplate(): BitfieldDocument {
+  return {
+    title: 'SPI Control Frame (16-bit)',
+    totalBits: 16,
+    lanes: 1,
+    msbLeft: true,
+    showAttrRow: true,
+    fields: [
+      { id: 'bf-rw', bits: 1, name: 'R/W', attr: 'CMD', reset: '0', color: 'rose', note: '1=Read' },
+      { id: 'bf-burst', bits: 1, name: 'INC', attr: 'CMD', reset: '1', color: 'yellow', note: 'Auto inc' },
+      { id: 'bf-addr', bits: 6, name: 'ADDR[5:0]', attr: 'ADDR', reset: '0x00', color: 'blue', note: 'Register address' },
+      { id: 'bf-data', bits: 8, name: 'DATA[7:0]', attr: 'DATA', reset: '0x00', color: 'green', note: 'Payload byte' },
+    ],
+  };
+}
+
+export const BITFIELD_TEMPLATES = [
+  { id: 'rvv', name: 'RISC-V RVV 指令位域', subtitle: '32-bit 向量加载指令编码（WaveDrom 经典示例）', document: createRvvLoadBitfieldTemplate },
+  { id: 'pll-csr', name: 'PLL_CTRL 寄存器 (CSR)', subtitle: '32-bit 控制寄存器，含 Reserved 阴影、RW/RO 与复位值', document: createPllCsrBitfieldTemplate },
+  { id: 'spi-frame', name: 'SPI 16-bit 协议帧', subtitle: 'R/W + INC + 6-bit 地址 + 8-bit 数据报文格式', document: createSpiFrameBitfieldTemplate },
+] as const;

@@ -1,44 +1,35 @@
-name: Publish Windows release
+name: Publish Windows Release
 
 on:
-  workflow_dispatch:
   push:
-    branches:
-      - main
-    paths:
-      - .github/workflows/release-windows.yml
+    tags:
+      - 'v*'
+  workflow_dispatch:
 
 permissions:
   contents: write
-
-concurrency:
-  group: wavebench-v0.4.0-windows-release
-  cancel-in-progress: false
 
 jobs:
   publish:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 11.19.0
       - uses: actions/setup-node@v4
         with:
-          node-version: 24.19.0
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm test
-      - run: pnpm lint
-      - run: pnpm build
-      - run: pnpm build:portable
-      - name: Publish v0.4.0 assets
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npm run build:portable
+      - name: Publish Release Assets
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = 'v0.4.0'
-          $archive = Get-ChildItem -LiteralPath outputs -Filter 'WaveBench-v0.4.0-Windows-x64-*.zip' |
+          $pkg = Get-Content -Raw package.json | ConvertFrom-Json
+          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { "v$($pkg.version)" }
+          $archive = Get-ChildItem -LiteralPath outputs -Filter "WaveBench-v$($pkg.version)-Windows-x64-*.zip" |
             Sort-Object LastWriteTime -Descending |
             Select-Object -First 1
           if (-not $archive) { throw 'Portable archive was not created.' }
@@ -47,17 +38,7 @@ jobs:
           $hash = (Get-FileHash -LiteralPath $archive.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $($archive.Name)" | Set-Content -LiteralPath $checksum -Encoding ascii
 
-          $notes = @'
-          WaveBench v0.4.0 keeps the focused visual timing-diagram editor and adds a downloadable Windows x64 portable package.
-
-          Windows 使用方法：下载 ZIP 后完整解压，双击“启动编辑器.cmd”。无需安装 Node.js，也不需要管理员权限。
-
-          The package includes its runtime, license inventory, and checksums, and serves only on 127.0.0.1.
-          '@
-          $notesFile = Join-Path outputs 'v0.4.0-release-notes.txt'
-          $notes | Set-Content -LiteralPath $notesFile -Encoding utf8
-
           gh release create $tag $archive.FullName $checksum `
-            --title 'WaveBench v0.4.0' `
-            --notes-file $notesFile `
+            --title "WaveBench $tag" `
+            --generate-notes `
             --verify-tag

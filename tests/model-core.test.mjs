@@ -1,0 +1,289 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  buildClockEdges,
+  clampClockHigh,
+  normalizeClockArrows,
+  setClockArrow,
+} from '../src/model/clock-edges.ts';
+import {
+  buildDataCellRuns,
+  getDataCellColor,
+  getDataCellKind,
+  getDataCellLabel,
+  mergeDataCell,
+  normalizeCellColors,
+  splitDataCell,
+  subscriptSelection,
+  updateDataCell,
+} from '../src/model/data-cells.ts';
+import {
+  buildBitSegments,
+  deleteBitTransition,
+  insertBitTransition,
+  moveBitTransition,
+  normalizeBitTransitions,
+  setBitSegmentLevel,
+  toggleBitSegmentLevel,
+} from '../src/model/logic-signal.ts';
+import {
+  buildCausalArcPath,
+  formatAnnotationText,
+  normalizeAnnotations,
+  snapToNearestEdgeOrGrid,
+} from '../src/model/annotations.ts';
+import {
+  addTimingCursor,
+  cursorDelta,
+  deleteTimingCursor,
+  formatFrequency,
+  layoutCursorMarkers,
+  normalizeCursorState,
+} from '../src/model/timing-cursors.ts';
+import {
+  createHistory,
+  pushHistory,
+  redoHistory,
+  replacePresent,
+  undoHistory,
+} from '../src/model/history.ts';
+import { normalizeDocument } from '../src/model/normalize.ts';
+import { createSerdesTemplate, createSpiTemplate } from '../src/model/defaults.ts';
+import { buildExportSvg } from '../src/model/export.ts';
+import { parseRichText, renderRichSvgSpans } from '../src/model/rich-text.ts';
+import {
+  computeBitfieldLayout,
+  createRvvLoadBitfieldTemplate,
+  mergeBitfieldWithNeighbor,
+  normalizeBitfieldDocument,
+  splitBitfieldField,
+} from '../src/model/bitfield.ts';
+import { buildBitfieldExportSvg } from '../src/model/bitfield-export.ts';
+
+test('P0 fix: sparse cellColors never corrupts earlier cells into rainbow colors on JSON round-trip', () => {
+  const signal = { id: 'd1', name: 'DATA', kind: 'data', color: '#1f77b4', period: 4, high: 2, delay: 0 };
+  const edited = updateDataCell(signal, 5, 'PAYLOAD', '#2a8f4c', 'data');
+  const roundTripped = normalizeDocument(
+    JSON.parse(JSON.stringify({ signals: [edited], duration: 32, snap: 0.5 })),
+  );
+  assert.ok(roundTripped);
+  const restored = roundTripped.signals[0];
+  // Cells 0..4 must still inherit row color (#1f77b4), NOT rainbow!
+  for (let i = 0; i < 5; i += 1) {
+    assert.equal(getDataCellColor(restored, i), '#1f77b4');
+  }
+  assert.equal(getDataCellColor(restored, 5), '#2a8f4c');
+  assert.equal(getDataCellLabel(restored, 5), 'PAYLOAD');
+
+  // Legacy v0.4 sparse array with JSON nulls also migrates cleanly!
+  const legacyColors = normalizeCellColors([null, null, '#2f9e44']);
+  assert.deepEqual(legacyColors, { 2: '#2a8f4c' });
+});
+
+test('P0 fix: Dout is not forcibly injected or locked on arbitrary documents', () => {
+  const doc = normalizeDocument({
+    signals: [{ id: 'clk', name: 'CLK', kind: 'clock', period: 4, high: 2, delay: 0 }],
+    duration: 16,
+    snap: 0.5,
+  });
+  assert.ok(doc);
+  assert.equal(doc.signals.length, 1);
+  assert.equal(doc.signals[0].id, 'clk');
+});
+
+test('P0 fix: clock high >= period never generates zero-width spike transitions', () => {
+  assert.ok(clampClockHigh(4, 4) < 4);
+  const edges = buildClockEdges({ delay: 0, period: 4, high: 4 }, 12);
+  for (let i = 1; i < edges.length; i += 1) {
+    assert.ok(edges[i].time > edges[i - 1].time, 'edges must have strictly increasing times');
+  }
+  assert.deepEqual(setClockArrow({ r0: 'up' }, 'r0', 'erase'), undefined);
+  assert.deepEqual(normalizeClockArrows({ r0: 'up', bad: 'up' }), { r0: 'up' });
+});
+
+test('P2 data bus: supports X and Z states alongside merge and split', () => {
+  const base = { id: 'bus', name: 'MOSI', kind: 'data', color: '#1f77b4', period: 4, high: 2, delay: 0 };
+  const s1 = updateDataCell(base, 0, 'IDLE', '#1a202c', 'Z');
+  const s2 = updateDataCell(s1, 1, 'HDR', '#2a8f4c', 'data');
+  const s3 = updateDataCell(s2, 2, '', '#cc3b3b', 'X');
+  assert.equal(getDataCellKind(s3, 0), 'Z');
+  assert.equal(getDataCellKind(s3, 1), 'data');
+  assert.equal(getDataCellKind(s3, 2), 'X');
+
+  const merged = mergeDataCell(s3, 0, 'right', 4);
+  assert.deepEqual(buildDataCellRuns(merged, 4).slice(0, 2), [
+    { start: 0, end: 2, merged: true },
+    { start: 2, end: 3, merged: false },
+  ]);
+  assert.equal(getDataCellKind(merged, 0), 'Z');
+
+  const split = splitDataCell(merged, 0);
+  assert.equal(getDataCellKind(split, 0), 'Z');
+  assert.equal(getDataCellLabel(split, 1), 'HDR');
+  assert.equal(getDataCellKind(split, 1), 'data');
+  assert.equal(subscriptSelection('t_su0', 2, 5), 't_ₛᵤ₀');
+});
+
+test('P2 single-bit control signal: insert, toggle, move, coalesce, and delete transitions', () => {
+  const init = normalizeBitTransitions([{ time: 0, level: '0' }], 32);
+  const withEdge = insertBitTransition(init, 4, 32);
+  assert.deepEqual(withEdge, [
+    { time: 0, level: '0' },
+    { time: 4, level: '1' },
+  ]);
+
+  const pulse = insertBitTransition(withEdge, 12, 32);
+  assert.equal(buildBitSegments(pulse, 32).length, 3);
+
+  const withX = setBitSegmentLevel(pulse, 1, 'X', 32);
+  assert.equal(withX[1].level, 'X');
+
+  const moved = moveBitTransition(withX, 1, 6, 32);
+  assert.equal(moved[1].time, 6);
+
+  // Dragging transition 1 onto transition 2 removes segment 1 and coalesces adjacent 0s!
+  const collapsed = moveBitTransition(moved, 1, 12, 32);
+  assert.deepEqual(collapsed, [{ time: 0, level: '0' }]);
+
+  const toggled = toggleBitSegmentLevel(collapsed, 0, 32);
+  assert.deepEqual(toggled, [{ time: 0, level: '1' }]);
+
+  const deleted = deleteBitTransition(pulse, 1, 32);
+  assert.deepEqual(deleted, [{ time: 0, level: '0' }]);
+});
+
+test('P2 timing annotations: magnetic edge snapping, formatting, and causal arc geometry', () => {
+  const doc = createSerdesTemplate();
+  const clk = doc.signals[0]; // period 4, high 2, delay 0 -> edges at 0, 2, 4, 6...
+  const snapped = snapToNearestEdgeOrGrid(clk, 4.12, doc.duration, doc.snap, 0.5);
+  assert.equal(snapped, 4);
+
+  const normalized = normalizeAnnotations(
+    [
+      { id: 'a1', kind: 'dimension', fromSignalId: 'en', fromTime: 3, toSignalId: 'clk2', toTime: 4, label: 'tₛᵤ', showDelta: true, color: '#0f62fe' },
+      { id: 'bad', kind: 'dimension', fromSignalId: 'missing', fromTime: 0, toSignalId: 'clk2', toTime: 4, label: '', color: '#0f62fe' },
+    ],
+    doc.signals,
+    doc.duration,
+  );
+  assert.equal(normalized.length, 1);
+  assert.equal(formatAnnotationText(normalized[0], 'ns'), 'tₛᵤ = 1 ns');
+
+  const arc = buildCausalArcPath(100, 80, 140, 200, 0);
+  assert.match(arc.path, /^M 100 80 Q /);
+  assert.ok(Number.isFinite(arc.angleDeg));
+});
+
+test('P1 history stack and frequency readout work deterministically', () => {
+  let h = createHistory(1);
+  h = pushHistory(h, 2);
+  h = replacePresent(h, 2.5);
+  h = pushHistory(h, 3);
+  assert.equal(h.present, 3);
+  h = undoHistory(h);
+  assert.equal(h.present, 2.5);
+  h = undoHistory(h);
+  assert.equal(h.present, 1);
+  h = redoHistory(h);
+  assert.equal(h.present, 2.5);
+
+  const cur = addTimingCursor(normalizeCursorState({ cursorTime: 4, cursorTime2: 12 }, 32), 32, 'c3', 0.5);
+  assert.equal(cursorDelta(cur), 8);
+  assert.equal(formatFrequency(8, 'ns'), '125 MHz');
+  assert.equal(formatFrequency(2, 'UI'), null);
+  assert.equal(deleteTimingCursor(cur, 'c3').cursors.length, 2);
+  assert.ok(layoutCursorMarkers(cur.cursors, 0, 32, 152, 1000, 'ns').laneCount >= 1);
+});
+
+test('P1 standalone SVG export renders valid XML, escapes text, and supports light/dark themes', () => {
+  const doc = createSpiTemplate();
+  doc.title = 'SPI <Test> & "Timing"';
+  const svgLight = buildExportSvg(doc, {
+    theme: 'light',
+    includeTitle: true,
+    includeCursors: true,
+    includeGrid: true,
+  });
+  assert.match(svgLight, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+  assert.match(svgLight, /SPI &lt;Test&gt; &amp; &quot;Timing&quot;/);
+  assert.match(svgLight, /wb-hatch-x/);
+  assert.match(svgLight, /fill="#ffffff"/);
+
+  const svgDark = buildExportSvg(doc, {
+    theme: 'dark',
+    includeTitle: false,
+    includeCursors: false,
+    includeGrid: true,
+  });
+  assert.match(svgDark, /fill="#141820"/);
+  assert.doesNotMatch(svgDark, /class="wb-title"/);
+});
+
+test('vector SVG subscript parser converts Unicode and timing notation into <tspan> without breaking hex underscores', () => {
+  assert.deepEqual(parseRichText('D0₀', false), [
+    { text: 'D0' },
+    { text: '0', sub: true },
+  ]);
+  assert.deepEqual(parseRichText('0x4000_0100', false), [{ text: '0x4000_0100' }]);
+  assert.deepEqual(parseRichText('t_co', true), [
+    { text: 't', italic: true },
+    { text: 'co', sub: true },
+  ]);
+  assert.deepEqual(parseRichText('tₛᵤ = 1 ns', true), [
+    { text: 't', italic: true },
+    { text: 'su', sub: true },
+    { text: ' = 1 ns' },
+  ]);
+  const svgSpans = renderRichSvgSpans('tₛᵤ = 1 ns', true, 2.4);
+  assert.match(svgSpans, /font-style="italic">t<\/tspan>/);
+  assert.match(svgSpans, /dy="2.4" font-size="74%">su<\/tspan>/);
+  assert.match(svgSpans, /dy="-2.4"> = 1 ns<\/tspan>/);
+});
+
+test('TimeBreak gaps normalize, round-trip, and render double-wave masks in SVG export', () => {
+  const doc = createSerdesTemplate();
+  doc.gaps = [{ id: 'g1', time: 18, label: '100 cyc' }];
+  const normalized = normalizeDocument(JSON.parse(JSON.stringify(doc)));
+  assert.ok(normalized);
+  assert.equal(normalized.gaps?.length, 1);
+  assert.equal(normalized.gaps?.[0].time, 18);
+  assert.equal(normalized.gaps?.[0].label, '100 cyc');
+
+  const svg = buildExportSvg(normalized, {
+    theme: 'light',
+    includeTitle: true,
+    includeCursors: true,
+    includeGrid: true,
+  });
+  assert.match(svg, /100 cyc/);
+  assert.match(svg, /C [0-9.]+ [0-9.]+ [0-9.]+ [0-9.]+/);
+});
+
+test('Register Bitfield model computes exact [msb:lsb] indices, splits/merges, and exports crisp SVG', () => {
+  const rvv = createRvvLoadBitfieldTemplate();
+  const layout = computeBitfieldLayout(rvv);
+  assert.equal(layout.usedBits, 32);
+  assert.equal(layout.overflow, false);
+  // nf[31:29], mop[28:26], vm[25], ..., opcode[6:0]
+  assert.equal(layout.cells[0].msb, 31);
+  assert.equal(layout.cells[0].lsb, 29);
+  assert.equal(layout.cells[2].msb, 25);
+  assert.equal(layout.cells[2].lsb, 25);
+  assert.equal(layout.cells[layout.cells.length - 1].msb, 6);
+  assert.equal(layout.cells[layout.cells.length - 1].lsb, 0);
+
+  const split = splitBitfieldField(rvv, 'bf-rs1');
+  assert.equal(split.fields.length, rvv.fields.length + 1);
+  assert.equal(computeBitfieldLayout(split).usedBits, 32);
+
+  const merged = mergeBitfieldWithNeighbor(split, 'bf-rs1', 'right');
+  assert.equal(merged.fields.length, rvv.fields.length);
+  assert.equal(computeBitfieldLayout(merged).usedBits, 32);
+
+  const restored = normalizeBitfieldDocument(JSON.parse(JSON.stringify(rvv)));
+  assert.ok(restored);
+  const svg = buildBitfieldExportSvg(restored, { theme: 'light', includeTitle: true });
+  assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+  assert.match(svg, /base address/);
+  assert.match(svg, /destination of load/);
+});

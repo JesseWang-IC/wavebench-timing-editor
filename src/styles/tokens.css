@@ -1,0 +1,88 @@
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+  --bg-app: #f5f6f8;
+  --bg-panel: #ffffff;
+  --bg-soft: #f5f6f8;
+  --bg-surface: #ffffff;
+  --bg-canvas: #ffffff;
+  --bg-desk: #f2f4f7;
+  --bg-desk-dot: #cfd6e0;
+  --bg-input: #ffffff;
+  --bg-hover: #f2f4f7;
+  --bg-active: #ebf3ff;
+  --border: #eaedf2;
+  --border-strong: #d2d8e2;
+  --text: #161b22;
+  --text-secondary: #4b5563;
+  --text-muted: #747f8f;
+  --accent: #1a64e5;
+  --accent-hover: #1450ba;
+  --accent-soft: #ebf3ff;
+  --accent-border: #b7d4ff;
+  --danger: #c92a2a;
+  --danger-soft: rgba(201, 42, 42, 0.1);
+  --warning: #b45309;
+  /* WaveDrom-inspired crisp datasheet waveform palette */
+  --wave-name: #0041c4;
+  --wave-clock: #000000;
+  --wave-bus: #000000;
+  --wave-cell-text: #111111;
+  --wave-grid: #cfd6e0;
+  --wave-axis: #9aa3b2;
+  --wave-row-sep: #f1f3f6;
+  --wave-row-selected: rgba(26, 100, 229, 0.045);
+  --wave-row-selected-border: rgba(26, 100, 229, 0.3);
+  --wave-z: #374151;
+  --wave-x-stroke: #000000;
+  --wave-x-hatch: rgba(0, 0, 0, 0.45);
+  --wave-x-fill: #f6f7f9;
+  --pill-bg: #ffffff;
+  --sheet-shadow: 0 2px 10px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --popover-shadow: 0 8px 24px rgba(15, 23, 42, 0.13), 0 1px 3px rgba(15, 23, 42, 0.07);
+  --font-sans: 'Inter', 'Helvetica Neue', Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif;
+  --font-wave: 'Helvetica Neue', Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei UI', sans-serif;
+  --font-mono: 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg-app: #0d1015;
+  --bg-panel: #141820;
+  --bg-soft: #1a202b;
+  --bg-surface: #1a202b;
+  --bg-canvas: #141820;
+  --bg-desk: #0b0e13;
+  --bg-desk-dot: #232c3b;
+  --bg-input: #10141c;
+  --bg-hover: #1f2634;
+  --bg-active: rgba(91, 151, 255, 0.16);
+  --border: #232b3a;
+  --border-strong: #354157;
+  --text: #e6ebf2;
+  --text-secondary: #aab5c6;
+  --text-muted: #768398;
+  --accent: #5b97ff;
+  --accent-hover: #7aabff;
+  --accent-soft: rgba(91, 151, 255, 0.16);
+  --accent-border: rgba(91, 151, 255, 0.42);
+  --danger: #f06565;
+  --danger-soft: rgba(240, 101, 101, 0.16);
+  --warning: #e09145;
+  --wave-name: #7eb6ff;
+  --wave-clock: #eef2f7;
+  --wave-bus: #dfe5ee;
+  --wave-cell-text: #f3f6fa;
+  --wave-grid: #283142;
+  --wave-axis: #525e74;
+  --wave-row-sep: #1c222e;
+  --wave-row-selected: rgba(91, 151, 255, 0.09);
+  --wave-row-selected-border: rgba(91, 151, 255, 0.38);
+  --wave-z: #9aa6b8;
+  --wave-x-stroke: #dfe5ee;
+  --wave-x-hatch: rgba(255, 255, 255, 0.38);
+  --wave-x-fill: #1b212c;
+  --pill-bg: #1a202c;
+  --sheet-shadow: 0 6px 24px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.3);
+  --popover-shadow: 0 12px 32px rgba(0, 0, 0, 0.55), 0 1px 4px rgba(0, 0, 0, 0.35);
+}

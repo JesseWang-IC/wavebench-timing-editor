@@ -1,9 +1,17 @@
 # Changelog
 
+## v0.6.0 — 2026-12-17
+
+- Redesigned the editor into an Analog Canvas-inspired multi-tab workstation with a 2-tier pure-white toolbar, document tab strip, searchable sidebars, soft-card property inspector, Light/Dark theme toggle, and bottom-right grid & zoom pills.
+- Adopted WaveDrom-inspired waveform rendering and typography (Helvetica/Arial regular, cobalt right-aligned signal names, crisp `1.15px` strokes, soft pastel data fills, sloped single-bit transitions, fine neutral `X` hatching, and vector `<tspan>` subscripts).
+- Added a full visual **Register / Instruction Bitfield Editor** (`8/16/32/64-bit`, multi-lane layout, `MSB`-left toggle, automatic `[msb:lsb]` numbering, binary opcode spread, `Reserved` hatching, `RW/RO` + reset row, notes, merge/split/reorder, and built-in RVV / PLL CSR / SPI frame templates).
+- Added **Time Break / Gap (`//`)** double-S-wave omission markers for timing diagrams.
+- Added **Single-bit Control (`BIT`)** non-periodic `0/1/X/Z` waveforms, **`X` / `Z` bus states**, inter-edge **Timing Annotations** (`t_su`/`t_h` dimension bars & `t_co` causal arcs with magnetic edge snapping), **60-step Undo/Redo**, global time units (`ps/ns/μs/ms/UI/cyc`), lossless overall Artboard zoom (`60%–250%`), and independent time-axis zoom/pan.
+- Added standalone **SVG**, high-DPI **PNG (`2x/3x/4x`)**, and **Clipboard PNG** export for both timing and bitfield diagrams.
+- Simplified the build toolchain to pure **Vite + React + TypeScript** while retaining full v0.4 JSON import compatibility and the hardened Windows x64 portable package builder.
+- Fixed v0.4 issues: sparse `cellColors` rainbow corruption on reload/import, bottom-row cell editor clipping, unintended timing clamping on rename/recolor, `high >= period` clock glitch spikes, unguarded `localStorage` writes, forced `Dout` locking, and stale repository links.
+
 ## v0.4.0 — 2026-09-14
 
-- Published the visual timing-diagram editor as a standalone open-source project.
-- Removed the WaveDrom/WaveJSON advanced editor, related UI, source files, and runtime dependencies.
-- Retained v0.3.0 visual features: row reordering, arbitrary cursors, clock-edge arrows, independent data labels and colors, and adjacent data-cell merge/split.
-- Added an AGPL-3.0-only license, third-party notices, automated tests, and a GitHub Actions validation workflow.
-- Added a versioned Windows x64 portable ZIP with a bundled runtime and local-only launcher.
+- Published the visual timing-diagram editor as a standalone open-source project under `AGPL-3.0-only`.
+- Added row reordering, arbitrary cursors, clock-edge arrows, independent data labels and colors, adjacent data-cell merge/split, automated tests, and the Windows x64 portable ZIP builder.
