@@ -74,6 +74,7 @@ type Props = {
   onAnnotationCreate: (ann: Omit<TimingAnnotation, 'id'>) => void;
   onAnnotationOffsetLive: (id: string, offset: number) => void;
   onAddSignal: (kind: SignalKind) => void;
+  onUpdateTitle: (title: string) => void;
   onExitTool: () => void;
 };
 
@@ -167,6 +168,7 @@ export default function TimingCanvas({
   onAnnotationCreate,
   onAnnotationOffsetLive,
   onAddSignal,
+  onUpdateTitle,
   onExitTool,
 }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
@@ -626,7 +628,17 @@ export default function TimingCanvas({
           }}
         >
           <div className="wb-artboard-header">
-            <span className="wb-artboard-title">{doc.title || 'Untitled Timing Diagram'}</span>
+            <input
+              className="wb-artboard-title-input"
+              aria-label="时序图名称"
+              title="点击修改图纸名称"
+              value={doc.title}
+              placeholder="Untitled Timing Diagram"
+              onChange={(e) => onUpdateTitle(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur();
+              }}
+            />
             <span className="wb-artboard-meta">
               <span>{formatTime(viewStart)}–{formatTime(viewEnd)} {uLabel} · {visibleSignals.length} 信号 · 缩放 {Math.round(artboardZoom * 100)}%</span>
             </span>

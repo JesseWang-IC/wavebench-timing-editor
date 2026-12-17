@@ -382,6 +382,19 @@ export default function App() {
     });
   };
 
+  const handleRenameTab = (id: string, title: string) => {
+    commitWs((prev) => ({
+      ...prev,
+      tabs: prev.tabs.map((tab) =>
+        tab.id === id
+          ? tab.kind === 'timing'
+            ? { ...tab, doc: { ...tab.doc, title } }
+            : { ...tab, doc: { ...tab.doc, title } }
+          : tab,
+      ),
+    }));
+  };
+
   // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -705,6 +718,7 @@ export default function App() {
         onSelectTab={handleSelectTab}
         onCloseTab={handleCloseTab}
         onNewTab={handleNewTab}
+        onRenameTab={handleRenameTab}
         onToolChange={setTool}
         onUnitChange={(unit: TimeUnit) => updateActiveTiming((prev) => ({ ...prev, unit }))}
         onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
@@ -929,6 +943,7 @@ export default function App() {
                   )
                 }
                 onAddSignal={handleAddSignal}
+                onUpdateTitle={(title) => updateActiveTiming((prev) => ({ ...prev, title }))}
                 onExitTool={() => setTool('select')}
               />
             </div>
@@ -936,6 +951,7 @@ export default function App() {
             <Inspector
               doc={activeTimingDoc}
               selection={selection}
+              onUpdateTitle={(title) => updateActiveTiming((prev) => ({ ...prev, title }))}
               onUpdateDuration={(nextDuration) => {
                 updateActiveTiming((prev) => {
                   const cur = normalizeCursorState({ cursors: prev.cursors, cursorPair: prev.cursorPair }, nextDuration);
@@ -1089,6 +1105,7 @@ export default function App() {
                 showGrid={showGrid}
                 onSelectField={setSelectedFieldId}
                 onAddField={handleAddBitfieldField}
+                onUpdateTitle={(title) => updateActiveBitfield((prev) => ({ ...prev, title }))}
                 onArtboardZoomChange={setArtboardZoom}
               />
             </div>

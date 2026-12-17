@@ -310,6 +310,20 @@ textarea {
   background: var(--bg-panel);
 }
 
+.wb-tab-rename-input {
+  width: 140px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  background: var(--bg-surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  outline: none;
+}
+
 .wb-tab-dot {
   width: 6px;
   height: 6px;
@@ -718,6 +732,33 @@ textarea {
   font-size: 13px;
   font-weight: 500;
   color: var(--text);
+}
+
+.wb-artboard-title-input {
+  flex: 1;
+  min-width: 120px;
+  max-width: 420px;
+  height: 24px;
+  padding: 0 6px;
+  margin-left: -6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-wave);
+  font-size: 13px;
+  font-weight: 500;
+  outline: none;
+  transition: background 100ms ease, border-color 100ms ease;
+}
+.wb-artboard-title-input:hover {
+  background: var(--bg-surface);
+  border-color: var(--border-strong);
+}
+.wb-artboard-title-input:focus {
+  background: var(--bg-surface);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
 .wb-artboard-meta {

@@ -25,6 +25,7 @@ import NumberField from './NumberField.tsx';
 type Props = {
   doc: DiagramDocument;
   selection: SelectionState;
+  onUpdateTitle: (title: string) => void;
   onUpdateDuration: (duration: number) => void;
   onUpdateSnap: (snap: number) => void;
   onUpdateSignalMeta: (id: string, patch: Partial<Pick<Signal, 'name' | 'color' | 'locked' | 'hidden'>>) => void;
@@ -48,6 +49,7 @@ type Props = {
 export default function Inspector({
   doc,
   selection,
+  onUpdateTitle,
   onUpdateDuration,
   onUpdateSnap,
   onUpdateSignalMeta,
@@ -116,6 +118,16 @@ export default function Inspector({
           <div className="wb-section-head">
             <span className="wb-section-title">时间轴全局</span>
           </div>
+          <label className="wb-field">
+            <span>图纸名称</span>
+            <input
+              className="wb-input text-sans"
+              aria-label="图纸名称"
+              value={doc.title}
+              placeholder="Untitled Timing Diagram"
+              onChange={(e) => onUpdateTitle(e.target.value)}
+            />
+          </label>
           <div className="wb-field-row">
             <label className="wb-field">
               <span>总时长 ({uLabel})</span>

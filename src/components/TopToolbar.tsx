@@ -65,6 +65,7 @@ type Props = {
   onSelectTab: (id: string) => void;
   onCloseTab: (id: string) => void;
   onNewTab: (kind: 'timing' | 'bitfield') => void;
+  onRenameTab: (id: string, title: string) => void;
   onToolChange: (tool: EditorTool) => void;
   onUnitChange: (unit: TimeUnit) => void;
   onToggleTheme: () => void;
@@ -113,6 +114,7 @@ export default function TopToolbar({
   onSelectTab,
   onCloseTab,
   onNewTab,
+  onRenameTab,
   onToolChange,
   onUnitChange,
   onToggleTheme,
@@ -138,7 +140,15 @@ export default function TopToolbar({
   onBitfieldToggleAttr,
 }: Props) {
   const [openMenu, setOpenMenu] = useState<'file' | 'edit' | 'view' | null>(null);
+  const [editingTabId, setEditingTabId] = useState<string | null>(null);
+  const [tabTitleDraft, setTabTitleDraft] = useState('');
   const menuBarRef = useRef<HTMLDivElement>(null);
+
+  const commitTabRename = (tabId: string) => {
+    const trimmed = tabTitleDraft.trim();
+    if (trimmed) onRenameTab(tabId, trimmed);
+    setEditingTabId(null);
+  };
 
   useEffect(() => {
     if (!openMenu) return;
@@ -455,6 +465,7 @@ export default function TopToolbar({
       <div className="wb-tabstrip" role="tablist" aria-label="已打开画布标签">
         {tabs.map((tab) => {
           const isActive = tab.id === activeTabId;
+          const isEditing = editingTabId === tab.id;
           return (
             <div
               key={tab.id}
@@ -462,9 +473,22 @@ export default function TopToolbar({
               aria-selected={isActive}
               tabIndex={0}
               className={`wb-doc-tab ${isActive ? 'is-active' : ''}`}
-              onClick={() => onSelectTab(tab.id)}
+              title="单击切换，双击重命名"
+              onClick={() => {
+                if (!isEditing) onSelectTab(tab.id);
+              }}
+              onDoubleClick={() => {
+                setEditingTabId(tab.id);
+                setTabTitleDraft(tab.title || '');
+              }}
               onKeyDown={(e) => {
+                if (isEditing) return;
                 if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelectTab(tab.id); }
+                if (e.key === 'F2') {
+                  e.preventDefault();
+                  setEditingTabId(tab.id);
+                  setTabTitleDraft(tab.title || '');
+                }
               }}
             >
               <span
@@ -472,8 +496,26 @@ export default function TopToolbar({
                 style={{ backgroundColor: tab.kind === 'timing' ? 'var(--accent)' : '#2a8f4c' }}
               />
               {tab.kind === 'timing' ? <WaveLogoIcon size={12} /> : <RegisterIcon size={12} />}
-              <span>{tab.title || (tab.kind === 'timing' ? '未命名时序图' : '未命名位域图')}</span>
-              {tabs.length > 1 && (
+              {isEditing ? (
+                <input
+                  className="wb-tab-rename-input"
+                  aria-label="重命名标签页"
+                  value={tabTitleDraft}
+                  autoFocus
+                  onFocus={(e) => e.currentTarget.select()}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={(e) => setTabTitleDraft(e.target.value)}
+                  onBlur={() => commitTabRename(tab.id)}
+                  onKeyDown={(e) => {
+                    e.stopPropagation();
+                    if (e.key === 'Enter') commitTabRename(tab.id);
+                    if (e.key === 'Escape') setEditingTabId(null);
+                  }}
+                />
+              ) : (
+                <span>{tab.title || (tab.kind === 'timing' ? '未命名时序图' : '未命名位域图')}</span>
+              )}
+              {tabs.length > 1 && !isEditing && (
                 <button
                   type="button"
                   className="wb-tab-close"

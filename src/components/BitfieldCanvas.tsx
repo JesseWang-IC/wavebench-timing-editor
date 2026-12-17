@@ -15,6 +15,7 @@ type Props = {
   showGrid: boolean;
   onSelectField: (id: string) => void;
   onAddField: (reserved?: boolean) => void;
+  onUpdateTitle: (title: string) => void;
   onArtboardZoomChange: (zoom: number) => void;
 };
 
@@ -31,6 +32,7 @@ export default function BitfieldCanvas({
   showGrid,
   onSelectField,
   onAddField,
+  onUpdateTitle,
   onArtboardZoomChange,
 }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -79,7 +81,17 @@ export default function BitfieldCanvas({
         }}
       >
         <div className="wb-artboard-header">
-          <span className="wb-artboard-title">{doc.title || 'Untitled Bitfield'}</span>
+          <input
+            className="wb-artboard-title-input"
+            aria-label="位域图名称"
+            title="点击修改图纸名称"
+            value={doc.title}
+            placeholder="Untitled Bitfield"
+            onChange={(e) => onUpdateTitle(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur();
+            }}
+          />
           <span className="wb-artboard-meta">
             <span>
               {layout.usedBits}/{doc.totalBits} bits

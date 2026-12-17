@@ -52,6 +52,17 @@ export default function BitfieldInspector({
             <span className="wb-count">{layout.usedBits}/{doc.totalBits} b</span>
           </div>
 
+          <label className="wb-field">
+            <span>图纸名称</span>
+            <input
+              className="wb-input text-sans"
+              aria-label="位域图名称"
+              value={doc.title}
+              placeholder="Untitled Bitfield"
+              onChange={(e) => onUpdateDoc({ title: e.target.value })}
+            />
+          </label>
+
           <div className="wb-btn-grid-4">
             {[8, 16, 32, 64].map((bw) => (
               <button
