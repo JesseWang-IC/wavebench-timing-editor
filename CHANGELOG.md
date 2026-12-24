@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.7.2 — 2026-12-24
+
+- Bundled the MCP Server into a standalone, zero-dependency Node 18+ single-file executable (`dist-mcp/wavebench-mcp.mjs`, built via `npm run build:mcp`) so users can connect via `npx -y github:JesseWang-IC/wavebench-timing-editor` without downloading source code or needing Node 22.13+ `--experimental-strip-types`.
+- Bundled `mcp/wavebench-mcp.mjs`, `生成MCP配置.cmd`, and `AI大模型接入说明.md` into the Windows x64 Portable ZIP so offline / no-Node / no-admin users can double-click once to generate and copy their ready-to-paste MCP client configuration.
+- Updated `docs/MCP-GUIDE.md`, `README.md`, and added isolated standalone-bundle + portable-config tests in `tests/mcp-server.test.mjs`.
+
 ## v0.7.1 — 2026-12-17
 
 - Added direct inline document renaming for both Timing and Register Bitfield diagrams across three synchronized entry points: artboard header click-to-edit, document tab double-click / `F2` inline rename, and global Inspector title field.

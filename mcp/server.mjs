@@ -16,7 +16,18 @@ import {
 } from './adapter.ts';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const pkg = JSON.parse(await readFile(resolve(__dirname, '../package.json'), 'utf8'));
+// Inlined by mcp/build.mjs for standalone single-file execution without adjacent package.json
+const BUNDLED_VERSION = typeof __WAVEBENCH_VERSION__ === 'string' ? __WAVEBENCH_VERSION__ : null;
+async function loadServerVersion() {
+  if (BUNDLED_VERSION) return BUNDLED_VERSION;
+  try {
+    const pkg = JSON.parse(await readFile(resolve(__dirname, '../package.json'), 'utf8'));
+    return typeof pkg.version === 'string' ? pkg.version : '0.0.0';
+  } catch {
+    return '0.0.0';
+  }
+}
+const SERVER_VERSION = await loadServerVersion();
 
 export const TOOLS = [
   {
@@ -278,7 +289,7 @@ async function handleRequest(msg) {
           capabilities: { tools: {} },
           serverInfo: {
             name: 'wavebench-mcp',
-            version: pkg.version,
+            version: SERVER_VERSION,
           },
           instructions:
             'Use wavebench_create_timing_diagram to draw digital waveforms (clocks, bit controls, data buses, // time breaks, t_su/t_co annotations) and wavebench_create_bitfield_diagram to draw register/instruction bitfields. Both can write editable WaveBench JSON and standalone SVG files.',

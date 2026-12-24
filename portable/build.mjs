@@ -32,7 +32,13 @@ const packages = new Set();
 
 await mkdir(outputs, { recursive: true });
 await mkdir(destination);
-for (const folder of ['web', 'app', 'runtime', 'licenses']) await mkdir(join(destination, folder));
+for (const folder of ['web', 'app', 'mcp', 'runtime', 'licenses']) await mkdir(join(destination, folder));
+
+execFileSync(process.execPath, [join(project, 'mcp', 'build.mjs')], {
+  cwd: project,
+  windowsHide: true,
+  stdio: 'inherit',
+});
 
 await build({
   configFile: false,
@@ -59,13 +65,16 @@ await build({
   },
 });
 
-for (const filename of ['server.mjs', 'launcher.mjs']) {
+for (const filename of ['server.mjs', 'launcher.mjs', 'mcp-config.mjs']) {
   await copyFile(join(source, filename), join(destination, 'app', filename));
 }
+await copyFile(join(project, 'dist-mcp', 'wavebench-mcp.mjs'), join(destination, 'mcp', 'wavebench-mcp.mjs'));
 await copyFile(runtime, join(destination, 'runtime/node.exe'));
 await copyFile(join(source, 'Start.cmd'), join(destination, '启动编辑器.cmd'));
 await copyFile(join(source, 'Stop.cmd'), join(destination, '关闭编辑器.cmd'));
+await copyFile(join(source, 'GenerateMcpConfig.cmd'), join(destination, '生成MCP配置.cmd'));
 await copyFile(join(source, 'README.zh-CN.txt'), join(destination, '使用说明.txt'));
+await copyFile(join(project, 'docs', 'MCP-GUIDE.md'), join(destination, 'AI大模型接入说明.md'));
 await copyFile(join(project, 'LICENSE.md'), join(destination, 'LICENSE.md'));
 
 const manifest = {

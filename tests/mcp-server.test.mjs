@@ -1,15 +1,19 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { copyFile, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { buildPortableMcpConfig } from '../portable/mcp-config.mjs';
 
 const serverScript = resolve(fileURLToPath(new URL('../mcp/server.mjs', import.meta.url)));
+const bundledServerScript = resolve(fileURLToPath(new URL('../dist-mcp/wavebench-mcp.mjs', import.meta.url)));
+const pkgJsonPath = resolve(fileURLToPath(new URL('../package.json', import.meta.url)));
 
-function startMcpClient() {
-  const child = spawn(process.execPath, ['--experimental-strip-types', serverScript], {
+function startMcpClient(scriptPath = serverScript, useStripTypes = true) {
+  const args = useStripTypes ? ['--experimental-strip-types', scriptPath] : [scriptPath];
+  const child = spawn(process.execPath, args, {
     stdio: ['pipe', 'pipe', 'pipe'],
   });
 
@@ -208,4 +212,43 @@ test('MCP stdio server lists tools, creates/edits timing & bitfield diagrams, va
   const bad = await client.callTool('wavebench_create_timing_diagram', { signals: [] });
   assert.equal(bad.isError, true);
   assert.match(bad.text, /non-empty array/);
+});
+
+test('Standalone bundled wavebench-mcp.mjs runs with plain node (no flags, isolated directory)', async (t) => {
+  const pkg = JSON.parse(await readFile(pkgJsonPath, 'utf8'));
+  const isolatedDir = await mkdtemp(join(tmpdir(), 'wavebench-mcp-isolated-'));
+  const isolatedScript = join(isolatedDir, 'wavebench-mcp.mjs');
+  await copyFile(bundledServerScript, isolatedScript);
+
+  const client = startMcpClient(isolatedScript, false);
+  t.after(async () => {
+    client.close();
+    await rm(isolatedDir, { recursive: true, force: true });
+  });
+
+  const init = await client.request('initialize', {
+    protocolVersion: '2024-11-05',
+    capabilities: {},
+    clientInfo: { name: 'npx-smoke-test', version: '1.0.0' },
+  });
+  assert.equal(init.result.serverInfo.name, 'wavebench-mcp');
+  assert.equal(init.result.serverInfo.version, pkg.version);
+  client.notify('notifications/initialized');
+
+  const listed = await client.request('tools/list');
+  assert.equal(listed.result.tools.length, 6);
+
+  const outSvg = join(isolatedDir, 'isolated.svg');
+  const res = await client.callTool('wavebench_list_templates', {
+    templateId: 'spi',
+    outputSvgPath: outSvg,
+  });
+  assert.equal(res.isError, false);
+  assert.match(await readFile(outSvg, 'utf8'), /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+});
+
+test('Portable MCP config helper emits forward-slash runtime/node.exe and mcp/wavebench-mcp.mjs paths', () => {
+  const cfg = buildPortableMcpConfig('D:\\tools\\WaveBench-v0.7.2');
+  assert.equal(cfg.mcpServers.wavebench.command, 'D:/tools/WaveBench-v0.7.2/runtime/node.exe');
+  assert.deepEqual(cfg.mcpServers.wavebench.args, ['D:/tools/WaveBench-v0.7.2/mcp/wavebench-mcp.mjs']);
 });

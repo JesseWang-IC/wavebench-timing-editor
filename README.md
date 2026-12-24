@@ -2,10 +2,10 @@
 
 WaveBench is a local-first, visual digital timing-diagram editor built for IC and digital hardware engineers. It runs as a crisp, full-viewport EDA-style workstation with light/dark theme switching, direct waveform manipulation, timing constraint annotations, and publication-grade SVG/PNG export.
 
-## Highlights (v0.7.0)
+## Highlights (v0.7.2)
 
-- **Zero-Dependency AI Agent / MCP Server (`mcp/server.mjs`)**:
-  - Connect **Antigravity, Cursor, Claude Code, Codex, Windsurf**, or any stdio MCP client directly to WaveBench to generate editable `.json` and publication-grade `.svg` timing & register bitfield diagrams from natural language or RTL code.
+- **Zero-Install AI Agent / MCP Server (`npx` + Windows Portable Built-in)**:
+  - Connect **Antigravity, Cursor, Claude Code, Codex, Windsurf**, or any stdio MCP client directly via `npx -y github:JesseWang-IC/wavebench-timing-editor` (Node 18+, no source download required) — or offline via the Windows Portable ZIP's one-click `生成MCP配置.cmd` (no Node.js / Git / admin rights needed).
   - 📖 **[AI 大模型 / MCP 接入指南 (`docs/MCP-GUIDE.md`)](docs/MCP-GUIDE.md)**
 
 - **Multi-Tab IC Drafting Studio (Analog Canvas Chrome + WaveDrom Canvas)**:
@@ -28,22 +28,28 @@ WaveBench is a local-first, visual digital timing-diagram editor built for IC an
 
 ## AI Agent / MCP Server Integration
 
-> 📖 **完整中文接入说明、各客户端配置、参数示例与 IC 提示词模板请见：[docs/MCP-GUIDE.md](docs/MCP-GUIDE.md)**
+> 📖 **完整中文接入说明、便携版免 Node 方案、参数示例与 IC 提示词模板请见：[docs/MCP-GUIDE.md](docs/MCP-GUIDE.md)**
 
-WaveBench ships a **zero-dependency stdio MCP Server** (`mcp/server.mjs`, requires Node.js 22.13+) so AI LLMs and coding agents (Antigravity, Cursor, Claude Code, Codex, Windsurf) can directly draw timing diagrams and register bitfields from natural language, specs, or RTL code.
+WaveBench ships a **zero-dependency, standalone single-file stdio MCP Server** (`dist-mcp/wavebench-mcp.mjs`, Node.js 18+) so AI LLMs and coding agents (Antigravity, Cursor, Claude Code, Codex, Windsurf) can directly draw timing diagrams and register bitfields **without cloning the repository**.
 
-Add to your MCP client config (e.g. `mcp_config.json` / `.cursor/mcp.json` / Claude Code):
+### Option 1: One-Line `npx` Config (No Source Download Required)
+
+Add to your MCP client config (e.g. `mcp_config.json` / `.cursor/mcp.json` / `.mcp.json`):
 
 ```json
 {
   "mcpServers": {
     "wavebench": {
-      "command": "node",
-      "args": ["--experimental-strip-types", "/absolute/path/to/wavebench-timing-editor/mcp/server.mjs"]
+      "command": "npx",
+      "args": ["-y", "github:JesseWang-IC/wavebench-timing-editor"]
     }
   }
 }
 ```
+
+### Option 2: Windows Offline Portable ZIP (No Node.js, Git, or Admin Rights)
+
+Download the latest `WaveBench-*-Windows-x64-*.zip` from [GitHub Releases](https://github.com/JesseWang-IC/wavebench-timing-editor/releases), extract it, and double-click **`生成MCP配置.cmd`** to generate and copy your ready-to-paste local MCP config using the bundled `runtime/node.exe` and `mcp/wavebench-mcp.mjs`.
 
 ### Exposed MCP Tools
 
