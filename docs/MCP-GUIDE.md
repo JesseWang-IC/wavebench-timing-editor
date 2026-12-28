@@ -8,7 +8,30 @@ WaveBench 内置**零外部依赖的标准 stdio MCP Server**（从 `v0.7.2` 起
 
 ---
 
-## 一、快速接入（二选一，均无需手动下载源码）
+## 一、快速接入
+
+<a id="offline-kit"></a>
+
+### Windows x64 离线服务器版（Offline MCP）
+
+[下载 v0.7.2 离线包](https://github.com/JesseWang-IC/wavebench-timing-editor/releases/download/v0.7.2/WaveBench-v0.7.2-Windows-x64-Offline-MCP.zip) · [SHA-256 校验文件](https://github.com/JesseWang-IC/wavebench-timing-editor/releases/download/v0.7.2/WaveBench-v0.7.2-Windows-x64-Offline-MCP-SHA256.txt)
+
+**用途**：让内网的 AI 客户端通过本地进程绘制、修改和校验时序图或寄存器位域图，导出 JSON 与 SVG。使用编辑器可继续修改 JSON，或导出 PNG。
+
+**运行环境**：Windows x64 服务器或工作站。客户端须能在同一台 Windows 主机上启动本地 stdio MCP 进程。内置 Node.js 22.24.0 x64，不依赖 Git、npm、Python 或外网。请自备模型、推理服务与客户端；若要求全程离线，请让客户端使用内网或本机模型。只有 HTTP/SSE 地址配置项的客户端不能直接使用本包。
+
+1. 在可联网的电脑上下载 ZIP，复制到服务器，完整解压到当前账号可写的固定目录。
+2. 双击 **`01-Setup-MCP.cmd`**。看到 `PASS` 后，把 `config/wavebench.json` 中的 `mcpServers.wavebench` 或 `config/wavebench.toml` 中的 `[mcp_servers.wavebench]` 合并到客户端配置，不要覆盖其他服务。移动目录后须重新生成并更新路径。无桌面、禁止本地监听时可运行 `01-Setup-MCP.cmd --mcp-only` 跳过网页自检。
+3. 重新加载客户端的 MCP 工具。自检只检查包内 6 个工具，不验证用户的模型。可以发给模型以下指令：
+
+   > 调用 WaveBench，读取 ADC-startup.json，在 34 μs 和 39 μs 放置两把标尺，另存为 ADC-demo.json 和 ADC-demo.svg，并校验新文件。不要覆盖原图。
+
+4. 在 `work` 目录查看结果。文件参数用相对文件名，无需再加 `work/`。自检会将两份 ADC 示例复制到这里；示例时序仅用于演示。编辑时请给出新的 `outputJsonPath`，否则工具会改写输入文件。
+5. 可选：双击 **`02-Start-Editor.cmd`**，在服务器本机浏览器打开 `http://127.0.0.1:43180/`，选择“文件 → 导入 JSON 文件”。关闭服务用 **`03-Stop-Editor.cmd`**。网页不自动同步模型输出，43180 也不是远程 MCP 地址。
+
+**权限**：使用普通账号运行，保留生成配置中的文件访问限制。不要在 `work` 内放敏感文件、符号链接或目录联接。详细说明见包内 `00-请先阅读.txt`。
+
+---
 
 ### 方式 1：`npx` 一行配置免下载源码（推荐 · 外网 / 有 Node.js 18+）
 
@@ -47,7 +70,7 @@ args = ["-y", "github:JesseWang-IC/wavebench-timing-editor"]
 
 如果电脑在**公司内网、没有安装 Node.js 或 Git、也没有管理员权限**：
 
-1. 前往 [GitHub Releases](https://github.com/JesseWang-IC/wavebench-timing-editor/releases) 下载最新 `WaveBench-v0.7.2-Windows-x64-*.zip` 并**完整解压**。
+1. 下载 [v0.7.2 标准 Windows 便携版](https://github.com/JesseWang-IC/wavebench-timing-editor/releases/download/v0.7.2/WaveBench-v0.7.2-Windows-x64-20261224044301864.zip) 并**完整解压**。文件名含 `Offline-MCP` 的是上方的服务器版，启动脚本不同。
 2. 双击解压目录里的 **`生成MCP配置.cmd`**。
 3. 脚本会自动复用压缩包内置的 `runtime/node.exe` 和 `mcp/wavebench-mcp.mjs`，在同目录生成 `wavebench-mcp-config.json` 并**自动把配置复制到剪贴板**（同时在窗口中打印 Claude Code 和 Codex 对应配置）。
 4. 将剪贴板里的 JSON 直接粘贴进 Antigravity / Cursor / Windsurf / Claude Code 的 MCP 配置文件即可，全程**零安装、完全离线可用**！

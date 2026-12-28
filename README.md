@@ -2,6 +2,14 @@
 
 WaveBench is a local-first, visual digital timing-diagram editor built for IC and digital hardware engineers. It runs as a crisp, full-viewport EDA-style workstation with light/dark theme switching, direct waveform manipulation, timing constraint annotations, and publication-grade SVG/PNG export.
 
+## Windows x64 离线服务器版 · Offline MCP kit
+
+[下载 v0.7.2 离线包（33.5 MiB）](https://github.com/JesseWang-IC/wavebench-timing-editor/releases/download/v0.7.2/WaveBench-v0.7.2-Windows-x64-Offline-MCP.zip) · [SHA-256](https://github.com/JesseWang-IC/wavebench-timing-editor/releases/download/v0.7.2/WaveBench-v0.7.2-Windows-x64-Offline-MCP-SHA256.txt) · [部署与调用示例](docs/MCP-GUIDE.md#offline-kit)
+
+适合在内网 Windows x64 服务器或工作站上使用本地模型生成时序图、寄存器位域图，再在编辑器中查看和修改。包内含 Node.js、6 个 MCP 工具、离线编辑器和 ADC 示例，无需在线安装依赖。不含模型、推理服务或 Agent。
+
+Extract the ZIP on the **same Windows x64 host as your stdio MCP client**. Run `01-Setup-MCP.cmd`, then merge the generated JSON or TOML into your client. Run `02-Start-Editor.cmd` to edit the JSON locally. The editor listens on loopback only, not a remote MCP endpoint.
+
 ## Highlights (v0.7.2)
 
 - **Zero-Install AI Agent / MCP Server (`npx` + Windows Portable Built-in)**:
@@ -49,7 +57,7 @@ Add to your MCP client config (e.g. `mcp_config.json` / `.cursor/mcp.json` / `.m
 
 ### Option 2: Windows Offline Portable ZIP (No Node.js, Git, or Admin Rights)
 
-Download the latest `WaveBench-*-Windows-x64-*.zip` from [GitHub Releases](https://github.com/JesseWang-IC/wavebench-timing-editor/releases), extract it, and double-click **`生成MCP配置.cmd`** to generate and copy your ready-to-paste local MCP config using the bundled `runtime/node.exe` and `mcp/wavebench-mcp.mjs`.
+Choose the [standard portable ZIP](https://github.com/JesseWang-IC/wavebench-timing-editor/releases/download/v0.7.2/WaveBench-v0.7.2-Windows-x64-20261224044301864.zip) for desktop use. Extract it and run **`生成MCP配置.cmd`** to copy the local configuration. For the **Offline MCP kit** above, use **`01-Setup-MCP.cmd`** instead.
 
 ### Exposed MCP Tools
 
