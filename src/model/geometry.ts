@@ -54,13 +54,21 @@ export function buildClockWavePath(
   duration: number,
   rowTop: number,
   toX: TimeMapper,
+  viewStart = 0,
+  viewEnd = duration,
 ): string {
   const highY = rowTop + 16;
   const lowY = rowTop + 40;
   let level: 0 | 1 = 0;
-  let path = `M ${toX(0)} ${lowY}`;
+  let path = '';
 
   for (const transition of transitions) {
+    if (transition.time < viewStart) {
+      level = transition.level;
+      continue;
+    }
+    if (transition.time > viewEnd) break;
+    if (!path) path = `M ${toX(viewStart)} ${level ? highY : lowY}`;
     const tx = toX(transition.time);
     path += ` H ${tx}`;
     if (transition.level !== level) {
@@ -68,7 +76,8 @@ export function buildClockWavePath(
       level = transition.level;
     }
   }
-  path += ` H ${toX(duration)}`;
+  if (!path) path = `M ${toX(viewStart)} ${level ? highY : lowY}`;
+  path += ` H ${toX(viewEnd)}`;
   return path;
 }
 
@@ -97,6 +106,8 @@ export function buildDataSegments(
   duration: number,
   rowTop: number,
   toX: TimeMapper,
+  viewStart = 0,
+  viewEnd = duration,
 ): RenderedDataSegment[] {
   const topY = rowTop + 16;
   const middleY = rowTop + 28;
@@ -104,11 +115,17 @@ export function buildDataSegments(
   const boundaries = buildDataBoundaries(signal, duration);
   const cellCount = boundaries.length - 1;
 
-  return buildDataCellRuns(signal, cellCount).map((run) => {
+  const visible = buildDataCellRuns(signal, cellCount)
+    .filter(run => boundaries[run.end] > viewStart && boundaries[run.start] < viewEnd);
+  return visible.map((run) => {
     const startTime = boundaries[run.start];
     const endTime = boundaries[run.end];
-    const startX = toX(startTime);
-    const endX = toX(endTime);
+    // Only draw a small bleed outside the clip; labels belong in the visible
+    // portion even when the original cell centre is many screens away.
+    const visibleLeft = toX(Math.max(viewStart, startTime));
+    const visibleRight = toX(Math.min(viewEnd, endTime));
+    const startX = Math.max(visibleLeft - 10, toX(startTime));
+    const endX = Math.min(visibleRight + 10, toX(endTime));
     const width = Math.max(0, endX - startX);
     const cellKind = getDataCellKind(signal, run.start);
     // WaveDrom-style clean 4.5px chamfered bus transitions
@@ -151,8 +168,9 @@ export function buildDataSegments(
       envelopePath,
       fillPolygon,
       zLinePath,
-      showLabel: width >= 24,
-      labelX: (startX + (startTime === 0 ? 0 : labelInset) + endX - (endTime === duration ? 0 : labelInset)) / 2,
+      showLabel: visibleRight - visibleLeft >= 24,
+      labelX: (visibleLeft + (startTime <= viewStart ? 0 : labelInset)
+        + visibleRight - (endTime >= viewEnd ? 0 : labelInset)) / 2,
       labelY: middleY,
     };
   });
@@ -178,11 +196,16 @@ export function buildBitGeometry(
   duration: number,
   rowTop: number,
   toX: TimeMapper,
+  viewStart = 0,
+  viewEnd = duration,
 ): RenderedBitGeometry {
   const highY = rowTop + 16;
   const midY = rowTop + 28;
   const lowY = rowTop + 40;
-  const rawSegments = buildBitSegments(signal.transitions, duration);
+  const minX = toX(viewStart) - 10;
+  const maxX = toX(viewEnd) + 10;
+  const rawSegments = buildBitSegments(signal.transitions, duration)
+    .filter(seg => toX(seg.end) >= minX && toX(seg.start) <= maxX);
   const strokeParts: string[] = [];
   const zParts: string[] = [];
   const xRects: { x: number; y: number; width: number; height: number; index: number }[] = [];
@@ -191,8 +214,8 @@ export function buildBitGeometry(
   const levelY = (level: '0' | '1' | 'X' | 'Z') => (level === '1' ? highY : level === '0' ? lowY : midY);
 
   const segments = rawSegments.map((seg, i) => {
-    const startX = toX(seg.start);
-    const endX = toX(seg.end);
+    const startX = Math.max(minX, toX(seg.start));
+    const endX = Math.min(maxX, toX(seg.end));
     const prev = i > 0 ? rawSegments[i - 1] : null;
     const next = i + 1 < rawSegments.length ? rawSegments[i + 1] : null;
     const segW = Math.max(0, endX - startX);
@@ -201,9 +224,12 @@ export function buildBitGeometry(
       transitions.push({ index: seg.index, time: seg.start, x: startX });
     }
 
-    // WaveDrom signature: subtle 3px sloped transitions on non-clock bit signals!
-    const slantIn = prev && prev.level !== 'X' && seg.level !== 'X' ? Math.min(3, segW / 3) : 0;
-    const slantOut = next && next.level !== 'X' && seg.level !== 'X' ? Math.min(3, segW / 3) : 0;
+    // Both sides must agree on the slope even when one pulse is very narrow.
+    const sloped = signal.bitEdgeStyle !== 'vertical' && seg.level !== 'X';
+    const slantIn = sloped && prev && prev.level !== 'X'
+      ? Math.min(3, segW / 3, Math.max(0, startX - toX(prev.start)) / 3) : 0;
+    const slantOut = sloped && next && next.level !== 'X'
+      ? Math.min(3, segW / 3, Math.max(0, toX(next.end) - endX) / 3) : 0;
 
     if (seg.level === '0' || seg.level === '1') {
       const y = levelY(seg.level);

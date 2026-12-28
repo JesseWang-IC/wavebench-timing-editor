@@ -1,0 +1,63 @@
+WaveBench 0.8.0  |  Windows x64  |  服务器离线使用
+=================================================
+
+用途：在 Windows 服务器本机打开编辑器；让同机的 AI Agent 通过 stdio 调用绘图工具。
+已含网页、字体、Node.js 22.24.0 x64 和预编译 MCP。运行不依赖外网、npm、Git 或 Python。
+使用你已有的大模型和 Agent。本包不含模型权重、推理服务、模型密钥或 MCP 客户端。
+
+一、接入（只需第一次设置）
+1. 将整个 ZIP 复制到服务器，右键“全部解压”到该账号可写的本地固定目录。
+   不要直接在压缩包里启动。建议放在短路径，如 D:\Tools\WaveBench。不要放在共享的程序目录中。
+2. 双击 01-Setup-MCP.cmd。看到 PASS 后，打开生成的 config 目录：
+   • JSON 客户端：使用 wavebench.json，合并 mcpServers 下的 wavebench 一项。
+   • TOML 客户端：使用 wavebench.toml，合并 [mcp_servers.wavebench] 这一节。
+   • 表单配置：选择本地进程 / stdio，名称 wavebench；复制 JSON 中的 command 和全部 args，
+     每个数组元素是一条独立参数，不能把它们连成一个字符串。
+   二选一或用表单。勿覆盖原有服务配置；同名项要更新，不能重复声明。脚本不修改客户端和剪贴板。
+3. 在客户端启用该工具并重新加载 MCP，选择你服务器上的本地模型。确认工具列表出现
+   wavebench_create_timing_diagram 等 6 项。无需提前启动网页，也不需要一直开着脚本窗口。
+   自检会在 work 里放入两份 ADC 示例（已有同名文件则保留），每次在独立的 check-* 目录测试。
+   移动解压目录后，请重跑第 2 步，并把客户端配置中的旧路径换成新路径。
+
+二、把下面这段话发给大模型
+“请实际调用 WaveBench。先用 wavebench_validate_json 检查 ADC-startup.json，再使用
+wavebench_edit_timing_diagram 读取它，保留所有波形，设置标尺 A 为 34、B 为 39，单位沿用 μs。
+请把 outputJsonPath 设为 ADC-demo.json，outputSvgPath 设为 ADC-demo.svg，最后校验新文件。
+如果输出已存在，请换一个新文件名。请报告标尺差值和文件的实际保存位置。”
+
+预期：work 下出现新 JSON 和 SVG；差值为 5 μs。示例为虚拟 SAR ADC，不是器件规格。
+也可直接说：“调用 WaveBench，生成一个时钟周期为 10 ns 的 SPI 模式 0 波形图，
+MOSI 发送 0xA5，标出 8 个上升采样沿，保存为 spi-test.json 和 spi-test.svg。”
+
+三、查看和编辑
+• 双击 02-Start-Editor.cmd，或在服务器本机浏览器打开 http://127.0.0.1:43180/。
+  菜单“文件 → 导入 JSON 文件”，选择 work 里的图。AI 更新文件后，手动重新导入。
+  编辑器保存在本机浏览器；手工修改后请另存 JSON 再交给 Agent。SVG 是图片。
+• 关闭网页不会停止服务；双击 03-Stop-Editor.cmd 停止本份编辑器。不会关闭 AI 客户端。
+• 如果端口占用，进入解压目录，在 PowerShell 执行（启动和停止必须用相同端口）：
+    .\02-Start-Editor.cmd --port 43181
+    .\03-Stop-Editor.cmd --port 43181
+  每个目录一次只运行一个编辑器实例。如果无桌面、只用 Agent，可跳过启动编辑器。
+  如服务器禁用本地网页监听，只做 MCP 自检和配置：.\01-Setup-MCP.cmd --mcp-only
+
+四、路径和权限
+• 文件参数用相对文件名，如 ADC-new.json，自动定位到 work。不要再加 work/ 前缀。
+  请先把要编辑的 JSON 复制进 work。编辑接口省略 outputJsonPath 会改写输入文件。
+  每个新任务请指定新输出名。可把 docs\Agent提示词.txt 提供给 Agent。
+• 请使用本包生成的配置。MCP 进程使用 Node 文件权限限制，仅放行工具脚本和工作文件，
+  输出限 work。请勿在 work 内放链接、目录联接或敏感资料。该限制不能替代系统账号权限。
+• 只有运行在同一 Windows 主机、可启动本地 stdio 进程的客户端才能直接用此配置。
+  如以服务账号运行，请给该账号程序读取/执行权限和 work 读写权限；勿以管理员账号运行模型。
+  仅支持远程 HTTP/SSE 地址的客户端、Linux 容器或单独的模型 API 不能直接使用 Windows 路径。
+• 网页只监听 127.0.0.1。43180 是编辑器网页端口，不是大模型 API 或 MCP 网络端口。
+  如通过远程桌面登录，请在服务器桌面内打开。工具本身不依赖外网；要做到推理也离线，
+  需由你选择本地模型并在客户端停用外部模型、联网工具和云同步。
+• 自检失败：先确认完整解压、工作目录可写、允许运行内置程序，查看具体 FAIL 提示。
+  如果 Agent 看不到工具，检查其运行账号、绝对路径、stdio 支持与 MCP 启用状态。
+
+五、包内容
+runtime、mcp、app、web 是运行文件，需一起保留。examples 是原始 ADC 示例。
+config 与 work 在首次自检时创建，仅在本地使用。docs 含参数手册与对应版本项目源码存档，
+无需再次解压、编译或运行 npx。手册中在线安装步骤和原版生成配置脚本不适用于本离线包。
+离线服务器版，不使用在线安装。许可见 LICENSE.md；
+第三方组件见 THIRD-PARTY-NOTICES.txt 和 licenses 目录。

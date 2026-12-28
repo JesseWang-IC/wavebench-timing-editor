@@ -9,7 +9,7 @@ import {
   type BitfieldField,
 } from '../src/model/bitfield.ts';
 import { buildBitfieldExportSvg } from '../src/model/bitfield-export.ts';
-import { clampClockHigh, normalizeClockArrows } from '../src/model/clock-edges.ts';
+import { clampClockHigh, editClock, normalizeClockArrows, normalizeClockLevels } from '../src/model/clock-edges.ts';
 import {
   DATA_CELL_COLORS,
   normalizeHexColor,
@@ -79,6 +79,8 @@ type ShorthandSignal = {
   delay?: number;
   color?: string;
   clockArrows?: Record<string, 'up' | 'down'>;
+  clockLevels?: Record<string, 0 | 1>;
+  bitEdgeStyle?: 'vertical' | 'slanted';
   transitions?: { time: number; level: '0' | '1' | 'X' | 'Z' }[];
   cells?: ShorthandCell[];
   cellLabels?: CellLabels;
@@ -109,11 +111,13 @@ function buildSignalFromSpec(spec: ShorthandSignal, index: number, duration: num
 
   if (kind === 'clock') {
     signal.clockArrows = normalizeClockArrows(spec.clockArrows);
+    signal.clockLevels = normalizeClockLevels(spec.clockLevels);
     return signal;
   }
 
   if (kind === 'bit') {
     signal.transitions = normalizeBitTransitions(spec.transitions, duration);
+    signal.bitEdgeStyle = spec.bitEdgeStyle === 'slanted' ? 'slanted' : 'vertical';
     return signal;
   }
 
@@ -345,6 +349,30 @@ export async function handleEditTimingDiagram(args: Record<string, unknown>) {
     signals = [...signals, ...added];
   }
   if (!signals.length) throw new Error('Cannot remove all signals from a timing diagram.');
+
+  if (Array.isArray(args.signalEdits)) {
+    for (const op of args.signalEdits) {
+      if (!op || typeof op.signal !== 'string') throw new Error('signalEdits requires a signal name or id.');
+      const id = resolveSignalId(signals, op.signal);
+      const idx = signals.findIndex(s => s.id === id);
+      const signal = signals[idx];
+      if (!signal || signal.locked) throw new Error(`Signal missing or locked: ${op.signal}`);
+      if (signal.kind === 'bit' && (op.bitEdgeStyle === 'slanted' || op.bitEdgeStyle === 'vertical')) {
+        signals[idx] = { ...signal, bitEdgeStyle: op.bitEdgeStyle };
+      } else if (signal.kind === 'clock' && ['left', 'right', 'split', 'low', 'high', 'restore', 'reset'].includes(op.action)) {
+        if (op.action !== 'reset' && (!Number.isFinite(op.at) || op.at < 0 || op.at >= duration)) {
+          throw new Error('Clock edit requires at in [0, duration).');
+        }
+        if (['low', 'high', 'restore'].includes(op.action)
+            && (!Number.isFinite(op.until) || op.until <= op.at || op.until > duration)) {
+          throw new Error('Clock range requires at < until <= duration.');
+        }
+        signals[idx] = { ...signal, clockLevels: editClock(signal, duration, op.action, op.at, op.until) };
+      } else {
+        throw new Error(`Invalid signal edit for ${op.signal}`);
+      }
+    }
+  }
 
   const { annotations: addedAnns, warnings } = buildAnnotationsFromSpec(
     args.addAnnotations as ShorthandAnnotation[] | undefined,

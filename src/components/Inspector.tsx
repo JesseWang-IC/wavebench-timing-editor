@@ -28,7 +28,7 @@ type Props = {
   onUpdateTitle: (title: string) => void;
   onUpdateDuration: (duration: number) => void;
   onUpdateSnap: (snap: number) => void;
-  onUpdateSignalMeta: (id: string, patch: Partial<Pick<Signal, 'name' | 'color' | 'locked' | 'hidden'>>) => void;
+  onUpdateSignalMeta: (id: string, patch: Partial<Pick<Signal, 'name' | 'color' | 'locked' | 'hidden' | 'bitEdgeStyle'>>) => void;
   onUpdateSignalTiming: (id: string, patch: Partial<Pick<Signal, 'period' | 'high' | 'delay'>>) => void;
   onDeleteSignal: (id: string) => void;
   onUpdateCell: (signalId: string, segmentIndex: number, label: string, color: string, kind: DataCellKind) => void;
@@ -522,6 +522,34 @@ export default function Inspector({
               </div>
             )}
 
+            {selectedSignal.kind === 'clock' && (
+              <div className="wb-gesture-hint">
+                双击水平段可合并或拆分，按住 Shift 横拖可批量保持高、低电平或恢复周期。
+              </div>
+            )}
+            {selectedSignal.kind === 'bit' && (
+              <div className="wb-field">
+                <span>跳变沿样式</span>
+                <div className="wb-field-row" role="group" aria-label="跳变沿样式">
+                  {(['vertical', 'slanted'] as const).map((style) => {
+                    const active = (selectedSignal.bitEdgeStyle ?? 'slanted') === style;
+                    return (
+                      <button key={style} type="button"
+                        aria-pressed={active}
+                        disabled={selectedSignal.locked}
+                        className={`wb-btn wb-btn-bordered wb-edge-style ${active ? 'is-active' : ''}`}
+                        onClick={() => !active && onUpdateSignalMeta(selectedSignal.id, { bitEdgeStyle: style })}>
+                        <svg width="23" height="14" viewBox="0 0 23 14" aria-hidden="true">
+                          <path d={style === 'vertical' ? 'M1 12H11V2H22' : 'M1 12H8L14 2H22'}
+                            stroke="currentColor" strokeWidth="1.6" fill="none" />
+                        </svg>
+                        {style === 'vertical' ? '直沿' : '斜沿'}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             {selectedSignal.kind !== 'clock' && (
               <div className="wb-field">
                 <span>默认颜色</span>

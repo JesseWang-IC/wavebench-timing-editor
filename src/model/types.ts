@@ -16,6 +16,7 @@ export function unitLabel(unit: TimeUnit): string {
 export type SignalKind = 'clock' | 'bit' | 'data';
 
 export type BitLevel = '0' | '1' | 'X' | 'Z';
+export type BitEdgeStyle = 'vertical' | 'slanted';
 
 export type BitTransition = {
   time: number;
@@ -40,6 +41,8 @@ export type CellMergeGroups = CellMergeGroup[];
 
 export type ClockArrowDirection = 'up' | 'down';
 export type ClockArrows = Record<string, ClockArrowDirection>;
+// Sparse overrides, keyed by the original clock slot (pre, r0, f0, r1, f1...).
+export type ClockLevels = Record<string, 0 | 1>;
 
 export type ClockEdge = {
   key: string;
@@ -66,7 +69,9 @@ export type Signal = {
   cellGroups?: CellMergeGroups;
   // Clock fields
   clockArrows?: ClockArrows;
+  clockLevels?: ClockLevels;
   // Single-bit non-periodic control signal fields
+  bitEdgeStyle?: BitEdgeStyle;
   transitions?: BitTransition[];
 };
 
@@ -127,6 +132,7 @@ export type WaveSnapshot = DiagramDocument & {
 };
 
 export type EditorTool =
+  | 'zoom'
   | 'select'
   | 'bit'
   | 'arrow-up'

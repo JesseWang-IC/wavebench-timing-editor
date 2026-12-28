@@ -19,7 +19,8 @@ import {
   type BitfieldDocument,
   type BitfieldField,
 } from './model/bitfield.ts';
-import { clampClockHigh, setClockArrow } from './model/clock-edges.ts';
+import { clampClockHigh, editClock, setClockArrow } from './model/clock-edges.ts';
+import { moveView, previousView, timeWindow, viewLabel, type TimeRange, type TimeView, type ViewAction } from './model/time-view.ts';
 import {
   DATA_CELL_COLORS,
   buildDataBoundaries,
@@ -199,10 +200,10 @@ export default function App() {
   const [selectedFieldId, setSelectedFieldId] = useState<string | null>(() =>
     activeTab.kind === 'bitfield' ? activeTab.doc.fields[0]?.id ?? null : null,
   );
-  const [viewRange, setViewRange] = useState<[number, number]>(() => [
-    0,
-    activeTab.kind === 'timing' ? activeTab.doc.duration : 32,
-  ]);
+  const [view, setView] = useState<TimeView>(() => ({
+    range: [0, activeTab.kind === 'timing' ? activeTab.doc.duration : 32], previous: [],
+  }));
+  const setViewRange = useCallback((range: TimeRange) => setView({ range, previous: [] }), []);
   const [artboardZoom, setArtboardZoom] = useState(1);
   const [showGrid, setShowGrid] = useState(true);
   const [leftOpen, setLeftOpen] = useState(true);
@@ -324,14 +325,27 @@ export default function App() {
   const activeBitfieldDoc = activeTab.kind === 'bitfield' ? activeTab.doc : null;
 
   const duration = activeTimingDoc?.duration ?? 32;
-  const viewStart = Math.max(0, Math.min(viewRange[0], Math.max(0, duration - 0.0001)));
-  const viewEnd = Math.max(viewStart + 0.0001, Math.min(viewRange[1], duration));
+  const [viewStart, viewEnd] = timeWindow(duration, ...view.range);
+  useEffect(() => {
+    setViewRange([0, duration]);
+    setTool('select');
+  }, [activeTab.id, duration, setViewRange]);
+  const changeView = useCallback((start: number, end: number, action: ViewAction = 'zoom') => {
+    const now = performance.now();
+    const range = timeWindow(duration, start, end);
+    setView((cur) => moveView(cur, range, action, now));
+  }, [duration]);
+  const backView = useCallback(() => {
+    setTool('select');
+    setView(previousView);
+  }, []);
   const zoomPercent = Math.round(artboardZoom * 100);
 
   const handleZoomFit = useCallback(() => {
     setArtboardZoom(1);
-    setViewRange([0, duration]);
-  }, [duration]);
+    changeView(0, duration);
+    setTool('select');
+  }, [duration, changeView]);
 
   // Tab operations
   const handleSelectTab = (id: string) => {
@@ -420,7 +434,8 @@ export default function App() {
         setTool('select');
         return;
       }
-      if (isTyping) return;
+      if (isTyping || event.isComposing || event.ctrlKey || event.metaKey || event.altKey
+          || libraryOpen || hintsOpen || exportOpen || cellPopover) return;
 
       if (event.code === 'Space') {
         event.preventDefault();
@@ -435,6 +450,14 @@ export default function App() {
       if (!activeTimingDoc) return;
 
       const lower = event.key.toLowerCase();
+      if (lower === 'z' || lower === 'f') {
+        event.preventDefault();
+        if (event.repeat) return;
+        if (lower === 'z' && event.shiftKey) backView();
+        else if (lower === 'z') setTool('zoom');
+        else { changeView(0, duration); setTool('select'); }
+        return;
+      }
       if (lower === 'v') { setTool('select'); return; }
       if (lower === 'b') { setTool('bit'); return; }
       if (lower === 'd') { setTool('annotate-dim'); return; }
@@ -494,7 +517,8 @@ export default function App() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [handleUndo, handleRedo, handleZoomFit, handleArtboardZoomStep, activeTimingDoc, selection, updateActiveTiming]);
+  }, [handleUndo, handleRedo, handleZoomFit, handleArtboardZoomStep, activeTimingDoc, selection, updateActiveTiming,
+    duration, changeView, backView, libraryOpen, hintsOpen, exportOpen, cellPopover]);
 
   // ==================== TIMING HANDLERS ====================
   const handleAddSignal = (kind: SignalKind) => {
@@ -509,6 +533,7 @@ export default function App() {
               id,
               name: `CTRL_${count}`,
               kind: 'bit',
+              bitEdgeStyle: 'vertical',
               period: 4,
               high: 2,
               delay: 0,
@@ -838,6 +863,7 @@ export default function App() {
 
             <div className="wb-canvas-column">
               <TimingCanvas
+                key={activeTab.id}
                 doc={activeTimingDoc}
                 theme={theme}
                 tool={tool}
@@ -849,7 +875,17 @@ export default function App() {
                 spacePressed={spacePressed}
                 onSelect={setSelection}
                 onHoverTime={setHoverTime}
-                onViewportChange={(s, e) => setViewRange([s, e])}
+                onViewportChange={changeView}
+                onZoomTool={() => setTool((t) => t === 'zoom' ? 'select' : 'zoom')}
+                onBackView={backView}
+                canBackView={view.previous.length > 0}
+                onClockEdit={(id, action, start, end) => updateActiveTiming((prev) => ({
+                  ...prev,
+                  signals: prev.signals.map((signal) =>
+                    signal.id === id && signal.kind === 'clock' && !signal.locked
+                      ? { ...signal, clockLevels: editClock(signal, prev.duration, action, start, end) }
+                      : signal),
+                }))}
                 onArtboardZoomChange={setArtboardZoom}
                 onBeginDragHistory={handleBeginDragHistory}
                 onCommitDragHistory={handleCommitDragHistory}
@@ -1148,7 +1184,7 @@ export default function App() {
           <span>
             {activeTimingDoc ? (
               hoverTime !== null ? (
-                <>t = {formatTime(hoverTime)} {uLabel}</>
+                <>t = {viewLabel(hoverTime, viewEnd - viewStart)} {uLabel}</>
               ) : (
                 `${activeTimingDoc.title} · 本地已自动保存 · Snap ${formatTime(activeTimingDoc.snap)} ${uLabel}`
               )
@@ -1339,7 +1375,10 @@ export default function App() {
             <div className="wb-modal-body" style={{ fontSize: 12, gap: 6 }}>
               <div><strong>V / B / D / A / C / G</strong>：切换 选择 / 画位 / 时序标注 / 因果箭头 / 标尺 / 断层</div>
               <div><strong>Ctrl + 滚轮 / + / − / 0</strong>：整体等比放大、缩小或重置画板为 100%</div>
-              <div><strong>Alt + 滚轮</strong>：缩放局部时间窗口；<strong>空格 + 拖动</strong>：平移画布</div>
+              <div><strong>Z + 左键横拖</strong>：框选放大；<strong>Shift + Z</strong>：上个范围；<strong>F</strong>：全程；<strong>Esc</strong>：取消</div>
+              <div><strong>Alt + 滚轮</strong>：以鼠标为中心缩放时间；<strong>中键 / 空格 + 拖动</strong>：平移</div>
+              <div><strong>CLK</strong>：双击水平段合并或拆分；<strong>Shift + 横拖</strong>：批量保持高、低电平或恢复周期</div>
+              <div><strong>BIT</strong>：选中信号，在右侧「跳变沿样式」切换直沿 / 斜沿</div>
               <div><strong>Ctrl + Z / Ctrl + Y</strong>：撤销与重做（最多 60 步）</div>
               <div><strong>双击数据格</strong>：编辑文字、下标、Data / X / Z 状态与合并/拆分</div>
               <div><strong>Delete</strong>：删除当前选中的标尺、时序标注或省略断层</div>

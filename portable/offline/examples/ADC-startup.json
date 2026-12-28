@@ -1,0 +1,643 @@
+{
+  "title": "16 位 SAR ADC 启动时序   |   外部基准 · SPI 模式 0 · 时间为示例值",
+  "signals": [
+    {
+      "id": "sig---0",
+      "name": "阶段",
+      "kind": "data",
+      "period": 1,
+      "high": 0.5,
+      "delay": 0,
+      "color": "#1f77b4",
+      "cellGroups": [
+        {
+          "start": 0,
+          "end": 4,
+          "label": "上电",
+          "color": "#1a202c",
+          "cellKind": "data"
+        },
+        {
+          "start": 4,
+          "end": 16,
+          "label": "基准建立与复位保持",
+          "color": "#1f77b4",
+          "cellKind": "data"
+        },
+        {
+          "start": 16,
+          "end": 20,
+          "label": "复位恢复",
+          "color": "#7442b8",
+          "cellKind": "data"
+        },
+        {
+          "start": 20,
+          "end": 29,
+          "label": "写入配置",
+          "color": "#c96a12",
+          "cellKind": "data"
+        },
+        {
+          "start": 29,
+          "end": 34,
+          "label": "输入采集",
+          "color": "#1f77b4",
+          "cellKind": "data"
+        },
+        {
+          "start": 34,
+          "end": 40,
+          "label": "转换与等待",
+          "color": "#7442b8",
+          "cellKind": "data"
+        },
+        {
+          "start": 40,
+          "end": 51,
+          "label": "读出首个样本",
+          "color": "#2a8f4c",
+          "cellKind": "data"
+        }
+      ]
+    },
+    {
+      "id": "sig-pwr-good-1",
+      "name": "PWR_GOOD",
+      "kind": "bit",
+      "period": 4,
+      "high": 2,
+      "delay": 0,
+      "color": "#0f62fe",
+      "transitions": [
+        {
+          "time": 0,
+          "level": "0"
+        },
+        {
+          "time": 4,
+          "level": "1"
+        }
+      ]
+    },
+    {
+      "id": "sig-vref-ok-2",
+      "name": "VREF_OK",
+      "kind": "bit",
+      "period": 4,
+      "high": 2,
+      "delay": 0,
+      "color": "#0f62fe",
+      "transitions": [
+        {
+          "time": 0,
+          "level": "0"
+        },
+        {
+          "time": 14,
+          "level": "1"
+        }
+      ]
+    },
+    {
+      "id": "sig-reset-n-3",
+      "name": "RESET_N",
+      "kind": "bit",
+      "period": 4,
+      "high": 2,
+      "delay": 0,
+      "color": "#0f62fe",
+      "transitions": [
+        {
+          "time": 0,
+          "level": "0"
+        },
+        {
+          "time": 16,
+          "level": "1"
+        }
+      ]
+    },
+    {
+      "id": "sig-cnv-4",
+      "name": "CNV",
+      "kind": "bit",
+      "period": 4,
+      "high": 2,
+      "delay": 0,
+      "color": "#0f62fe",
+      "transitions": [
+        {
+          "time": 0,
+          "level": "0"
+        },
+        {
+          "time": 34,
+          "level": "1"
+        },
+        {
+          "time": 35,
+          "level": "0"
+        }
+      ]
+    },
+    {
+      "id": "sig-busy-5",
+      "name": "BUSY",
+      "kind": "bit",
+      "period": 4,
+      "high": 2,
+      "delay": 0,
+      "color": "#0f62fe",
+      "transitions": [
+        {
+          "time": 0,
+          "level": "X"
+        },
+        {
+          "time": 16,
+          "level": "0"
+        },
+        {
+          "time": 34.25,
+          "level": "1"
+        },
+        {
+          "time": 39,
+          "level": "0"
+        }
+      ]
+    },
+    {
+      "id": "sig-cs-n-6",
+      "name": "CS_N",
+      "kind": "bit",
+      "period": 4,
+      "high": 2,
+      "delay": 0,
+      "color": "#0f62fe",
+      "transitions": [
+        {
+          "time": 0,
+          "level": "1"
+        },
+        {
+          "time": 20,
+          "level": "0"
+        },
+        {
+          "time": 29,
+          "level": "1"
+        },
+        {
+          "time": 40,
+          "level": "0"
+        },
+        {
+          "time": 49,
+          "level": "1"
+        }
+      ]
+    },
+    {
+      "id": "sig-sclk-7",
+      "name": "SCLK",
+      "kind": "bit",
+      "period": 4,
+      "high": 2,
+      "delay": 0,
+      "color": "#0f62fe",
+      "transitions": [
+        {
+          "time": 0,
+          "level": "0"
+        },
+        {
+          "time": 20.5,
+          "level": "1"
+        },
+        {
+          "time": 20.75,
+          "level": "0"
+        },
+        {
+          "time": 21,
+          "level": "1"
+        },
+        {
+          "time": 21.25,
+          "level": "0"
+        },
+        {
+          "time": 21.5,
+          "level": "1"
+        },
+        {
+          "time": 21.75,
+          "level": "0"
+        },
+        {
+          "time": 22,
+          "level": "1"
+        },
+        {
+          "time": 22.25,
+          "level": "0"
+        },
+        {
+          "time": 22.5,
+          "level": "1"
+        },
+        {
+          "time": 22.75,
+          "level": "0"
+        },
+        {
+          "time": 23,
+          "level": "1"
+        },
+        {
+          "time": 23.25,
+          "level": "0"
+        },
+        {
+          "time": 23.5,
+          "level": "1"
+        },
+        {
+          "time": 23.75,
+          "level": "0"
+        },
+        {
+          "time": 24,
+          "level": "1"
+        },
+        {
+          "time": 24.25,
+          "level": "0"
+        },
+        {
+          "time": 24.5,
+          "level": "1"
+        },
+        {
+          "time": 24.75,
+          "level": "0"
+        },
+        {
+          "time": 25,
+          "level": "1"
+        },
+        {
+          "time": 25.25,
+          "level": "0"
+        },
+        {
+          "time": 25.5,
+          "level": "1"
+        },
+        {
+          "time": 25.75,
+          "level": "0"
+        },
+        {
+          "time": 26,
+          "level": "1"
+        },
+        {
+          "time": 26.25,
+          "level": "0"
+        },
+        {
+          "time": 26.5,
+          "level": "1"
+        },
+        {
+          "time": 26.75,
+          "level": "0"
+        },
+        {
+          "time": 27,
+          "level": "1"
+        },
+        {
+          "time": 27.25,
+          "level": "0"
+        },
+        {
+          "time": 27.5,
+          "level": "1"
+        },
+        {
+          "time": 27.75,
+          "level": "0"
+        },
+        {
+          "time": 28,
+          "level": "1"
+        },
+        {
+          "time": 28.25,
+          "level": "0"
+        },
+        {
+          "time": 40.5,
+          "level": "1"
+        },
+        {
+          "time": 40.75,
+          "level": "0"
+        },
+        {
+          "time": 41,
+          "level": "1"
+        },
+        {
+          "time": 41.25,
+          "level": "0"
+        },
+        {
+          "time": 41.5,
+          "level": "1"
+        },
+        {
+          "time": 41.75,
+          "level": "0"
+        },
+        {
+          "time": 42,
+          "level": "1"
+        },
+        {
+          "time": 42.25,
+          "level": "0"
+        },
+        {
+          "time": 42.5,
+          "level": "1"
+        },
+        {
+          "time": 42.75,
+          "level": "0"
+        },
+        {
+          "time": 43,
+          "level": "1"
+        },
+        {
+          "time": 43.25,
+          "level": "0"
+        },
+        {
+          "time": 43.5,
+          "level": "1"
+        },
+        {
+          "time": 43.75,
+          "level": "0"
+        },
+        {
+          "time": 44,
+          "level": "1"
+        },
+        {
+          "time": 44.25,
+          "level": "0"
+        },
+        {
+          "time": 44.5,
+          "level": "1"
+        },
+        {
+          "time": 44.75,
+          "level": "0"
+        },
+        {
+          "time": 45,
+          "level": "1"
+        },
+        {
+          "time": 45.25,
+          "level": "0"
+        },
+        {
+          "time": 45.5,
+          "level": "1"
+        },
+        {
+          "time": 45.75,
+          "level": "0"
+        },
+        {
+          "time": 46,
+          "level": "1"
+        },
+        {
+          "time": 46.25,
+          "level": "0"
+        },
+        {
+          "time": 46.5,
+          "level": "1"
+        },
+        {
+          "time": 46.75,
+          "level": "0"
+        },
+        {
+          "time": 47,
+          "level": "1"
+        },
+        {
+          "time": 47.25,
+          "level": "0"
+        },
+        {
+          "time": 47.5,
+          "level": "1"
+        },
+        {
+          "time": 47.75,
+          "level": "0"
+        },
+        {
+          "time": 48,
+          "level": "1"
+        },
+        {
+          "time": 48.25,
+          "level": "0"
+        }
+      ]
+    },
+    {
+      "id": "sig-sdi-8",
+      "name": "SDI",
+      "kind": "data",
+      "period": 0.25,
+      "high": 0.125,
+      "delay": 0,
+      "color": "#cc3b3b",
+      "cellGroups": [
+        {
+          "start": 0,
+          "end": 81,
+          "label": "",
+          "color": "#1a202c",
+          "cellKind": "X"
+        },
+        {
+          "start": 81,
+          "end": 114,
+          "label": "CFG[15:0]",
+          "color": "#c96a12",
+          "cellKind": "data"
+        },
+        {
+          "start": 114,
+          "end": 204,
+          "label": "",
+          "color": "#1a202c",
+          "cellKind": "X"
+        }
+      ]
+    },
+    {
+      "id": "sig-sdo-9",
+      "name": "SDO",
+      "kind": "data",
+      "period": 0.25,
+      "high": 0.125,
+      "delay": 0,
+      "color": "#7442b8",
+      "cellGroups": [
+        {
+          "start": 0,
+          "end": 161,
+          "label": "Hi-Z",
+          "color": "#1a202c",
+          "cellKind": "Z"
+        },
+        {
+          "start": 161,
+          "end": 196,
+          "label": "D[15:0]  =  0xA53C",
+          "color": "#2a8f4c",
+          "cellKind": "data"
+        },
+        {
+          "start": 196,
+          "end": 204,
+          "label": "",
+          "color": "#1a202c",
+          "cellKind": "Z"
+        }
+      ]
+    },
+    {
+      "id": "sig-rx-valid-10",
+      "name": "RX_VALID",
+      "kind": "bit",
+      "period": 4,
+      "high": 2,
+      "delay": 0,
+      "color": "#0f62fe",
+      "transitions": [
+        {
+          "time": 0,
+          "level": "0"
+        },
+        {
+          "time": 49,
+          "level": "1"
+        }
+      ]
+    }
+  ],
+  "duration": 51,
+  "snap": 0.25,
+  "unit": "us",
+  "cursors": [
+    {
+      "id": "cursor-0",
+      "name": "CNV",
+      "time": 34,
+      "color": "#793ab9"
+    },
+    {
+      "id": "cursor-1",
+      "name": "VALID",
+      "time": 49,
+      "color": "#076956"
+    }
+  ],
+  "cursorPair": [
+    "cursor-0",
+    "cursor-1"
+  ],
+  "annotations": [
+    {
+      "id": "ann-1",
+      "kind": "dimension",
+      "fromSignalId": "sig-pwr-good-1",
+      "fromTime": 4,
+      "toSignalId": "sig-vref-ok-2",
+      "toTime": 14,
+      "label": "t_REF",
+      "showDelta": true,
+      "color": "#1862ba",
+      "offset": -5
+    },
+    {
+      "id": "ann-2",
+      "kind": "dimension",
+      "fromSignalId": "sig-reset-n-3",
+      "fromTime": 16,
+      "toSignalId": "sig-cs-n-6",
+      "toTime": 20,
+      "label": "t_REC",
+      "showDelta": true,
+      "color": "#793ab9",
+      "offset": -5
+    },
+    {
+      "id": "ann-3",
+      "kind": "dimension",
+      "fromSignalId": "sig-cs-n-6",
+      "fromTime": 29,
+      "toSignalId": "sig-cnv-4",
+      "toTime": 34,
+      "label": "t_ACQ",
+      "showDelta": true,
+      "color": "#1862ba",
+      "offset": -5
+    },
+    {
+      "id": "ann-4",
+      "kind": "dimension",
+      "fromSignalId": "sig-cnv-4",
+      "fromTime": 34,
+      "toSignalId": "sig-busy-5",
+      "toTime": 39,
+      "label": "t_CONV",
+      "showDelta": true,
+      "color": "#793ab9",
+      "offset": -5
+    },
+    {
+      "id": "ann-5",
+      "kind": "dimension",
+      "fromSignalId": "sig-cs-n-6",
+      "fromTime": 40,
+      "toSignalId": "sig-cs-n-6",
+      "toTime": 49,
+      "label": "t_READ",
+      "showDelta": true,
+      "color": "#076956",
+      "offset": -5
+    }
+  ],
+  "gaps": [],
+  "cursorTime": 34,
+  "cursorTime2": 49
+}

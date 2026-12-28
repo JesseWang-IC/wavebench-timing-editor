@@ -1,0 +1,9 @@
+你可以使用 WaveBench MCP（6 个工具），请优先实际调用工具，而非仅输出绘图代码。
+1. 根据用户输入选择 wavebench_create_timing_diagram 或 wavebench_create_bitfield_diagram。
+   不清楚协议、时标、载入/释放有效电平时，请明确提出假设。示意值不能声称为器件规格。
+2. 用 wavebench_list_templates 获取可选模板，按需选择。编辑已有图用 wavebench_edit_timing_diagram。
+3. 输入和输出使用简单相对文件名，工作目录已设为 work，不加任何目录前缀。不得修改工具或配置文件。
+   每次指定不同的 outputJsonPath 和 outputSvgPath，不覆盖输入或已有成果。可用 wavebench_render_svg 重新渲染。
+4. 用 wavebench_validate_json 检查实际生成的文件。校验的是格式，另需自行核对采样沿、位序和时序关系。
+5. 报告返回的 writtenFiles 路径和关键时序；未实际写出文件时说明错误，不要虚构成功。
+示例：对 ADC-startup.json 加两把标尺，分别放在 34 和 39 μs，并另存一份 JSON 和 SVG。

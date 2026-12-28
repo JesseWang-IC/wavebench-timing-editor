@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.8.0 — 2026-12-28
+
+- **Box-Select Deep Time Zoom (`Z` / `Shift+Z` / `F`)**:
+  - Press `Z` and drag horizontally to zoom into any time window with live `Δt` preview; supports multi-level deep zoom (independent of editing snap), `Shift+Z` step-back history (separate from `Ctrl+Z` waveform undo), `F` fit-full-range, `Esc` cancel, higher-precision tick/mouse labels, and automatic centering of clipped BUS cell labels in the visible viewport.
+- **Per-Signal BIT Edge Style (`vertical` / `slanted`)**:
+  - Added per-row vertical (`直沿`) and slanted (`斜沿`) transition rendering for `BIT` control signals. New `BIT` signals and built-in templates default to vertical edges, while legacy JSON files retain slanted edges; switching styles preserves exact transition times.
+- **Free CLK Editing (Gated & Burst Clocks)**:
+  - Double-click any `CLK` segment to merge left/right across same-level pulses, repeatedly suppress pulses, split back, or reset the whole row; `Shift + drag` to batch-hold high, batch-hold low, or restore periodic cycles over a selected range. Preserves downstream clock phase and automatically hides/restores arrows and edge annotations on suppressed edges.
+- **MCP Server, Export & Offline Server Kit Updates**:
+  - Extended `wavebench_create_timing_diagram` and `wavebench_edit_timing_diagram` (`bitEdgeStyle`, `clockLevels`, `signalEdits`) and refreshed the standalone Node 18+ bundle (`dist-mcp/wavebench-mcp.mjs`).
+  - Added optional `--offline` server kit packaging (`portable/offline/` with `01-Setup-MCP.cmd`, sandboxed Node `--permission` MCP runner, and SAR ADC reference examples).
+
 ## v0.7.2 — 2026-12-24
 
 - Bundled the MCP Server into a standalone, zero-dependency Node 18+ single-file executable (`dist-mcp/wavebench-mcp.mjs`, built via `npm run build:mcp`) so users can connect via `npx -y github:JesseWang-IC/wavebench-timing-editor` without downloading source code or needing Node 22.13+ `--experimental-strip-types`.

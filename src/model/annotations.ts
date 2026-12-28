@@ -6,6 +6,21 @@ import { unitLabel, type Signal, type TimeUnit, type TimingAnnotation } from './
 
 const VALID_HEX = /^#[0-9a-f]{6}$/i;
 
+// Hiding (not deleting) an edge also hides its attached annotation. Free
+// timestamps and annotations on other rows remain where the user put them.
+export function visibleAnnotations(annotations: TimingAnnotation[], signals: Signal[], duration: number) {
+  if (!annotations.length) return annotations;
+  const hidden = new Map<string, Set<number>>();
+  for (const signal of signals) {
+    if (signal.kind !== 'clock' || !signal.clockLevels) continue;
+    const visible = new Set(buildClockEdges(signal, duration).map(e => e.time));
+    const original = buildClockEdges({ ...signal, clockLevels: undefined }, duration);
+    hidden.set(signal.id, new Set(original.map(e => e.time).filter(t => !visible.has(t))));
+  }
+  return annotations.filter(a =>
+    !hidden.get(a.fromSignalId)?.has(a.fromTime) && !hidden.get(a.toSignalId)?.has(a.toTime));
+}
+
 export const ANNOTATION_COLORS = [
   { name: '蓝', value: '#0f62fe' },
   { name: '红', value: '#cc3b3b' },

@@ -1,0 +1,241 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1460" height="552" viewBox="0 0 1460 552">
+<defs>
+<pattern id="wb-hatch-x" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#f6f7f9" /><line x1="0" y1="0" x2="0" y2="6" stroke="rgba(0, 0, 0, 0.45)" stroke-width="0.7" /></pattern>
+<clipPath id="wb-plot-clip"><rect x="128" y="36" width="1296" height="516" /></clipPath>
+</defs>
+<style>
+.wb-title{font:500 14px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:#14181f}.wb-tick{font:400 11px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#6c7788}.wb-name{font:400 14px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:#0041c4}.wb-meta{font:400 10px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#6c7788}.wb-cell{font:400 13px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:#111111}.wb-ann{font:400 12px "Helvetica Neue",Helvetica,Arial,sans-serif}.wb-cur{font:500 11px "Helvetica Neue",Helvetica,Arial,sans-serif}
+</style>
+<rect width="1460" height="552" fill="#ffffff" />
+<text x="18" y="24" class="wb-title">16 位 SAR ADC 首次读回   |   局部 0 μs 对应总图 39.5 μs · SCLK 2 MHz · 上升沿采样 · MSB 优先</text>
+<text x="1424" y="24" text-anchor="end" class="wb-meta">0–10.5 μs · WaveBench</text>
+<line x1="128" y1="72" x2="128" y2="534" stroke="#cfd6e0" stroke-width="1" stroke-dasharray="1 3" />
+<line x1="128" y1="68" x2="128" y2="72" stroke="#9aa3b2" stroke-width="1" />
+<text x="128" y="51" text-anchor="middle" class="wb-tick">0</text>
+<line x1="374.85714285714283" y1="72" x2="374.85714285714283" y2="534" stroke="#cfd6e0" stroke-width="1" stroke-dasharray="1 3" />
+<line x1="374.85714285714283" y1="68" x2="374.85714285714283" y2="72" stroke="#9aa3b2" stroke-width="1" />
+<text x="374.85714285714283" y="51" text-anchor="middle" class="wb-tick">2</text>
+<line x1="621.7142857142857" y1="72" x2="621.7142857142857" y2="534" stroke="#cfd6e0" stroke-width="1" stroke-dasharray="1 3" />
+<line x1="621.7142857142857" y1="68" x2="621.7142857142857" y2="72" stroke="#9aa3b2" stroke-width="1" />
+<text x="621.7142857142857" y="51" text-anchor="middle" class="wb-tick">4</text>
+<line x1="868.5714285714286" y1="72" x2="868.5714285714286" y2="534" stroke="#cfd6e0" stroke-width="1" stroke-dasharray="1 3" />
+<line x1="868.5714285714286" y1="68" x2="868.5714285714286" y2="72" stroke="#9aa3b2" stroke-width="1" />
+<text x="868.5714285714286" y="51" text-anchor="middle" class="wb-tick">6</text>
+<line x1="1115.4285714285713" y1="72" x2="1115.4285714285713" y2="534" stroke="#cfd6e0" stroke-width="1" stroke-dasharray="1 3" />
+<line x1="1115.4285714285713" y1="68" x2="1115.4285714285713" y2="72" stroke="#9aa3b2" stroke-width="1" />
+<text x="1115.4285714285713" y="51" text-anchor="middle" class="wb-tick">8</text>
+<line x1="1362.2857142857142" y1="72" x2="1362.2857142857142" y2="534" stroke="#cfd6e0" stroke-width="1" stroke-dasharray="1 3" />
+<line x1="1362.2857142857142" y1="68" x2="1362.2857142857142" y2="72" stroke="#9aa3b2" stroke-width="1" />
+<text x="1362.2857142857142" y="51" text-anchor="middle" class="wb-tick">10</text>
+<text x="1432" y="51" class="wb-tick">μs</text>
+<line x1="128" y1="56" x2="128" y2="534" stroke="#9aa3b2" stroke-width="1" />
+<line x1="128" y1="72" x2="1424" y2="72" stroke="#9aa3b2" stroke-width="1" />
+<line x1="12" y1="136" x2="1424" y2="136" stroke="#f1f3f6" stroke-width="1" />
+<text x="114" y="108" text-anchor="end" dominant-baseline="central" class="wb-name">CS_N</text>
+<g clip-path="url(#wb-plot-clip)">
+<path d="M 128 96 H 186.71428571428572 M 186.71428571428572 96 L 192.71428571428572 120 H 1297.5714285714287 M 1297.5714285714287 120 L 1303.5714285714287 96 H 1424 M 1424 96 H 1424" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+</g>
+<line x1="12" y1="192" x2="1424" y2="192" stroke="#f1f3f6" stroke-width="1" />
+<text x="114" y="164" text-anchor="end" dominant-baseline="central" class="wb-name">SCLK</text>
+<g clip-path="url(#wb-plot-clip)">
+<path d="M 128 176 H 248.42857142857142 M 248.42857142857142 176 L 254.42857142857142 152 H 279.2857142857143 M 279.2857142857143 152 L 285.2857142857143 176 H 310.1428571428571 M 310.1428571428571 176 L 316.1428571428571 152 H 341 M 341 152 L 347 176 H 371.85714285714283 M 371.85714285714283 176 L 377.85714285714283 152 H 402.7142857142857 M 402.7142857142857 152 L 408.7142857142857 176 H 433.57142857142856 M 433.57142857142856 176 L 439.57142857142856 152 H 464.42857142857144 M 464.42857142857144 152 L 470.42857142857144 176 H 495.2857142857143 M 495.2857142857143 176 L 501.2857142857143 152 H 526.1428571428571 M 526.1428571428571 152 L 532.1428571428571 176 H 557 M 557 176 L 563 152 H 587.8571428571429 M 587.8571428571429 152 L 593.8571428571429 176 H 618.7142857142857 M 618.7142857142857 176 L 624.7142857142857 152 H 649.5714285714286 M 649.5714285714286 152 L 655.5714285714286 176 H 680.4285714285714 M 680.4285714285714 176 L 686.4285714285714 152 H 711.2857142857143 M 711.2857142857143 152 L 717.2857142857143 176 H 742.1428571428571 M 742.1428571428571 176 L 748.1428571428571 152 H 773 M 773 152 L 779 176 H 803.8571428571429 M 803.8571428571429 176 L 809.8571428571429 152 H 834.7142857142858 M 834.7142857142858 152 L 840.7142857142858 176 H 865.5714285714286 M 865.5714285714286 176 L 871.5714285714286 152 H 896.4285714285714 M 896.4285714285714 152 L 902.4285714285714 176 H 927.2857142857143 M 927.2857142857143 176 L 933.2857142857143 152 H 958.1428571428572 M 958.1428571428572 152 L 964.1428571428572 176 H 989 M 989 176 L 995 152 H 1019.8571428571429 M 1019.8571428571429 152 L 1025.857142857143 176 H 1050.7142857142858 M 1050.7142857142858 176 L 1056.7142857142858 152 H 1081.5714285714287 M 1081.5714285714287 152 L 1087.5714285714287 176 H 1112.4285714285713 M 1112.4285714285713 176 L 1118.4285714285713 152 H 1143.2857142857142 M 1143.2857142857142 152 L 1149.2857142857142 176 H 1174.142857142857 M 1174.142857142857 176 L 1180.142857142857 152 H 1205 M 1205 152 L 1211 176 H 1424 M 1424 176 H 1424" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+</g>
+<line x1="12" y1="248" x2="1424" y2="248" stroke="#f1f3f6" stroke-width="1" />
+<text x="114" y="220" text-anchor="end" dominant-baseline="central" class="wb-name">SDO</text>
+<g clip-path="url(#wb-plot-clip)">
+<path d="M 128 220 H 217.57142857142856 M 1303.5714285714287 220 H 1424 M 1424 220 H 1424" fill="none" stroke="#374151" stroke-width="1.15" stroke-linecap="round" />
+<path d="M 217.57142857142856 220 L 223.57142857142856 208 H 279.2857142857143 M 279.2857142857143 208 L 285.2857142857143 232 H 341 M 341 232 L 347 208 H 402.7142857142857 M 402.7142857142857 208 L 408.7142857142857 232 H 526.1428571428571 M 526.1428571428571 232 L 532.1428571428571 208 H 587.8571428571429 M 587.8571428571429 208 L 593.8571428571429 232 H 649.5714285714286 M 649.5714285714286 232 L 655.5714285714286 208 H 711.2857142857143 M 711.2857142857143 208 L 717.2857142857143 232 H 834.7142857142858 M 834.7142857142858 232 L 840.7142857142858 208 H 1081.5714285714287 M 1081.5714285714287 208 L 1087.5714285714287 232 H 1297.5714285714287 M 1297.5714285714287 232 L 1303.5714285714287 220" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+</g>
+<line x1="12" y1="304" x2="1424" y2="304" stroke="#f1f3f6" stroke-width="1" />
+<text x="114" y="276" text-anchor="end" dominant-baseline="central" class="wb-name">位序</text>
+<g clip-path="url(#wb-plot-clip)">
+<path d="M 128 276 H 220.57142857142856" fill="none" stroke="#374151" stroke-width="1.15" stroke-linecap="round" />
+<path d="M 220.57142857142856 276 L 225.37142857142857 264 H 277.48571428571427 L 282.2857142857143 276 L 282.2857142857143 276 L 277.48571428571427 288 H 225.37142857142857 L 220.57142857142856 276 Z" fill="#d4ecff" />
+<path d="M 220.57142857142856 276 L 225.37142857142857 264 H 277.48571428571427 L 282.2857142857143 276 M 220.57142857142856 276 L 225.37142857142857 288 H 277.48571428571427 L 282.2857142857143 276" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-3-3"><rect x="224.57142857142856" y="262" width="53.71428571428572" height="28" /></clipPath>
+<text x="251.42857142857142" y="276" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-3-3)">D15</text>
+<path d="M 282.2857142857143 276 L 287.0857142857143 264 H 339.2 L 344 276 L 344 276 L 339.2 288 H 287.0857142857143 L 282.2857142857143 276 Z" fill="#d4ecff" />
+<path d="M 282.2857142857143 276 L 287.0857142857143 264 H 339.2 L 344 276 M 282.2857142857143 276 L 287.0857142857143 288 H 339.2 L 344 276" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-3-5"><rect x="286.2857142857143" y="262" width="53.71428571428572" height="28" /></clipPath>
+<text x="313.1428571428571" y="276" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-3-5)">D14</text>
+<path d="M 344 276 L 348.8 264 H 400.9142857142857 L 405.7142857142857 276 L 405.7142857142857 276 L 400.9142857142857 288 H 348.8 L 344 276 Z" fill="#d4ecff" />
+<path d="M 344 276 L 348.8 264 H 400.9142857142857 L 405.7142857142857 276 M 344 276 L 348.8 288 H 400.9142857142857 L 405.7142857142857 276" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-3-7"><rect x="348" y="262" width="53.71428571428572" height="28" /></clipPath>
+<text x="374.8571428571429" y="276" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-3-7)">D13</text>
+<path d="M 405.7142857142857 276 L 410.51428571428573 264 H 462.62857142857143 L 467.42857142857144 276 L 467.42857142857144 276 L 462.62857142857143 288 H 410.51428571428573 L 405.7142857142857 276 Z" fill="#d4ecff" />
+<path d="M 405.7142857142857 276 L 410.51428571428573 264 H 462.62857142857143 L 467.42857142857144 276 M 405.7142857142857 276 L 410.51428571428573 288 H 462.62857142857143 L 467.42857142857144 276" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-3-9"><rect x="409.7142857142857" y="262" width="53.71428571428572" height="28" /></clipPath>
+<text x="436.57142857142856" y="276" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-3-9)">D12</text>
+<path d="M 467.42857142857144 276 L 472.22857142857146 264 H 524.3428571428572 L 529.1428571428571 276 L 529.1428571428571 276 L 524.3428571428572 288 H 472.22857142857146 L 467.42857142857144 276 Z" fill="#d5f7d0" />
+<path d="M 467.42857142857144 276 L 472.22857142857146 264 H 524.3428571428572 L 529.1428571428571 276 M 467.42857142857144 276 L 472.22857142857146 288 H 524.3428571428572 L 529.1428571428571 276" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-3-11"><rect x="471.42857142857144" y="262" width="53.714285714285666" height="28" /></clipPath>
+<text x="498.2857142857143" y="276" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-3-11)">D11</text>
+<path d="M 529.1428571428571 276 L 533.9428571428571 264 H 586.0571428571429 L 590.8571428571429 276 L 590.8571428571429 276 L 586.0571428571429 288 H 533.9428571428571 L 529.1428571428571 276 Z" fill="#d5f7d0" />
+<path d="M 529.1428571428571 276 L 533.9428571428571 264 H 586.0571428571429 L 590.8571428571429 276 M 529.1428571428571 276 L 533.9428571428571 288 H 586.0571428571429 L 590.8571428571429 276" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-3-13"><rect x="533.1428571428571" y="262" width="53.71428571428578" height="28" /></clipPath>
+<text x="560" y="276" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-3-13)">D10</text>
+<path d="M 590.8571428571429 276 L 595.6571428571428 264 H 647.7714285714286 L 652.5714285714286 276 L 652.5714285714286 276 L 647.7714285714286 288 H 595.6571428571428 L 590.8571428571429 276 Z" fill="#d5f7d0" />
+<path d="M 590.8571428571429 276 L 595.6571428571428 264 H 647.7714285714286 L 652.5714285714286 276 M 590.8571428571429 276 L 595.6571428571428 288 H 647.7714285714286 L 652.5714285714286 276" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-3-15"><rect x="594.8571428571429" y="262" width="53.714285714285666" height="28" /></clipPath>
+<text x="621.7142857142858" y="276" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-3-15)">D9</text>
+<path d="M 652.5714285714286 276 L 657.3714285714285 264 H 709.4857142857144 L 714.2857142857143 276 L 714.2857142857143 276 L 709.4857142857144 288 H 657.3714285714285 L 652.5714285714286 276 Z" fill="#d5f7d0" />
+<path d="M 652.5714285714286 276 L 657.3714285714285 264 H 709.4857142857144 L 714.2857142857143 276 M 652.5714285714286 276 L 657.3714285714285 288 H 709.4857142857144 L 714.2857142857143 276" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-3-17"><rect x="656.5714285714286" y="262" width="53.71428571428578" height="28" /></clipPath>
+<text x="683.4285714285714" y="276" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-3-17)">D8</text>
+<path d="M 714.2857142857143 276 L 719.0857142857143 264 H 771.2 L 776 276 L 776 276 L 771.2 288 H 719.0857142857143 L 714.2857142857143 276 Z" fill="#efd8fc" />
+<path d="M 714.2857142857143 276 L 719.0857142857143 264 H 771.2 L 776 276 M 714.2857142857143 276 L 719.0857142857143 288 H 771.2 L 776 276" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-3-19"><rect x="718.2857142857143" y="262" width="53.714285714285666" height="28" /></clipPath>
+<text x="745.1428571428571" y="276" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-3-19)">D7</text>
+<path d="M 776 276 L 780.8 264 H 832.9142857142858 L 837.7142857142858 276 L 837.7142857142858 276 L 832.9142857142858 288 H 780.8 L 776 276 Z" fill="#efd8fc" />
+<path d="M 776 276 L 780.8 264 H 832.9142857142858 L 837.7142857142858 276 M 776 276 L 780.8 288 H 832.9142857142858 L 837.7142857142858 276" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-3-21"><rect x="780" y="262" width="53.71428571428578" height="28" /></clipPath>
+<text x="806.8571428571429" y="276" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-3-21)">D6</text>
+<path d="M 837.7142857142858 276 L 842.5142857142857 264 H 894.6285714285715 L 899.4285714285714 276 L 899.4285714285714 276 L 894.6285714285715 288 H 842.5142857142857 L 837.7142857142858 276 Z" fill="#efd8fc" />
+<path d="M 837.7142857142858 276 L 842.5142857142857 264 H 894.6285714285715 L 899.4285714285714 276 M 837.7142857142858 276 L 842.5142857142857 288 H 894.6285714285715 L 899.4285714285714 276" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-3-23"><rect x="841.7142857142858" y="262" width="53.714285714285666" height="28" /></clipPath>
+<text x="868.5714285714287" y="276" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-3-23)">D5</text>
+<path d="M 899.4285714285714 276 L 904.2285714285714 264 H 956.3428571428573 L 961.1428571428572 276 L 961.1428571428572 276 L 956.3428571428573 288 H 904.2285714285714 L 899.4285714285714 276 Z" fill="#efd8fc" />
+<path d="M 899.4285714285714 276 L 904.2285714285714 264 H 956.3428571428573 L 961.1428571428572 276 M 899.4285714285714 276 L 904.2285714285714 288 H 956.3428571428573 L 961.1428571428572 276" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-3-25"><rect x="903.4285714285714" y="262" width="53.71428571428578" height="28" /></clipPath>
+<text x="930.2857142857143" y="276" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-3-25)">D4</text>
+<path d="M 961.1428571428572 276 L 965.9428571428572 264 H 1018.0571428571429 L 1022.8571428571429 276 L 1022.8571428571429 276 L 1018.0571428571429 288 H 965.9428571428572 L 961.1428571428572 276 Z" fill="#fff3ba" />
+<path d="M 961.1428571428572 276 L 965.9428571428572 264 H 1018.0571428571429 L 1022.8571428571429 276 M 961.1428571428572 276 L 965.9428571428572 288 H 1018.0571428571429 L 1022.8571428571429 276" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-3-27"><rect x="965.1428571428572" y="262" width="53.714285714285666" height="28" /></clipPath>
+<text x="992" y="276" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-3-27)">D3</text>
+<path d="M 1022.8571428571429 276 L 1027.6571428571428 264 H 1079.7714285714287 L 1084.5714285714287 276 L 1084.5714285714287 276 L 1079.7714285714287 288 H 1027.6571428571428 L 1022.8571428571429 276 Z" fill="#fff3ba" />
+<path d="M 1022.8571428571429 276 L 1027.6571428571428 264 H 1079.7714285714287 L 1084.5714285714287 276 M 1022.8571428571429 276 L 1027.6571428571428 288 H 1079.7714285714287 L 1084.5714285714287 276" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-3-29"><rect x="1026.857142857143" y="262" width="53.71428571428578" height="28" /></clipPath>
+<text x="1053.7142857142858" y="276" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-3-29)">D2</text>
+<path d="M 1084.5714285714287 276 L 1089.3714285714286 264 H 1141.4857142857143 L 1146.2857142857142 276 L 1146.2857142857142 276 L 1141.4857142857143 288 H 1089.3714285714286 L 1084.5714285714287 276 Z" fill="#fff3ba" />
+<path d="M 1084.5714285714287 276 L 1089.3714285714286 264 H 1141.4857142857143 L 1146.2857142857142 276 M 1084.5714285714287 276 L 1089.3714285714286 288 H 1141.4857142857143 L 1146.2857142857142 276" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-3-31"><rect x="1088.5714285714287" y="262" width="53.71428571428555" height="28" /></clipPath>
+<text x="1115.4285714285716" y="276" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-3-31)">D1</text>
+<path d="M 1146.2857142857142 276 L 1151.0857142857142 264 H 1295.7714285714287 L 1300.5714285714287 276 L 1300.5714285714287 276 L 1295.7714285714287 288 H 1151.0857142857142 L 1146.2857142857142 276 Z" fill="#fff3ba" />
+<path d="M 1146.2857142857142 276 L 1151.0857142857142 264 H 1295.7714285714287 L 1300.5714285714287 276 M 1146.2857142857142 276 L 1151.0857142857142 288 H 1295.7714285714287 L 1300.5714285714287 276" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-3-33"><rect x="1150.2857142857142" y="262" width="146.28571428571445" height="28" /></clipPath>
+<text x="1223.4285714285716" y="276" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-3-33)">D0</text>
+<path d="M 1300.5714285714287 276 H 1424" fill="none" stroke="#374151" stroke-width="1.15" stroke-linecap="round" />
+</g>
+<line x1="12" y1="360" x2="1424" y2="360" stroke="#f1f3f6" stroke-width="1" />
+<text x="114" y="332" text-anchor="end" dominant-baseline="central" class="wb-name">位值</text>
+<g clip-path="url(#wb-plot-clip)">
+<path d="M 128 332 H 220.57142857142856" fill="none" stroke="#374151" stroke-width="1.15" stroke-linecap="round" />
+<path d="M 220.57142857142856 332 L 225.37142857142857 320 H 277.48571428571427 L 282.2857142857143 332 L 282.2857142857143 332 L 277.48571428571427 344 H 225.37142857142857 L 220.57142857142856 332 Z" fill="#d4ecff" />
+<path d="M 220.57142857142856 332 L 225.37142857142857 320 H 277.48571428571427 L 282.2857142857143 332 M 220.57142857142856 332 L 225.37142857142857 344 H 277.48571428571427 L 282.2857142857143 332" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-4-3"><rect x="224.57142857142856" y="318" width="53.71428571428572" height="28" /></clipPath>
+<text x="251.42857142857142" y="332" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-4-3)">1</text>
+<path d="M 282.2857142857143 332 L 287.0857142857143 320 H 339.2 L 344 332 L 344 332 L 339.2 344 H 287.0857142857143 L 282.2857142857143 332 Z" fill="#d4ecff" />
+<path d="M 282.2857142857143 332 L 287.0857142857143 320 H 339.2 L 344 332 M 282.2857142857143 332 L 287.0857142857143 344 H 339.2 L 344 332" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-4-5"><rect x="286.2857142857143" y="318" width="53.71428571428572" height="28" /></clipPath>
+<text x="313.1428571428571" y="332" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-4-5)">0</text>
+<path d="M 344 332 L 348.8 320 H 400.9142857142857 L 405.7142857142857 332 L 405.7142857142857 332 L 400.9142857142857 344 H 348.8 L 344 332 Z" fill="#d4ecff" />
+<path d="M 344 332 L 348.8 320 H 400.9142857142857 L 405.7142857142857 332 M 344 332 L 348.8 344 H 400.9142857142857 L 405.7142857142857 332" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-4-7"><rect x="348" y="318" width="53.71428571428572" height="28" /></clipPath>
+<text x="374.8571428571429" y="332" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-4-7)">1</text>
+<path d="M 405.7142857142857 332 L 410.51428571428573 320 H 462.62857142857143 L 467.42857142857144 332 L 467.42857142857144 332 L 462.62857142857143 344 H 410.51428571428573 L 405.7142857142857 332 Z" fill="#d4ecff" />
+<path d="M 405.7142857142857 332 L 410.51428571428573 320 H 462.62857142857143 L 467.42857142857144 332 M 405.7142857142857 332 L 410.51428571428573 344 H 462.62857142857143 L 467.42857142857144 332" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-4-9"><rect x="409.7142857142857" y="318" width="53.71428571428572" height="28" /></clipPath>
+<text x="436.57142857142856" y="332" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-4-9)">0</text>
+<path d="M 467.42857142857144 332 L 472.22857142857146 320 H 524.3428571428572 L 529.1428571428571 332 L 529.1428571428571 332 L 524.3428571428572 344 H 472.22857142857146 L 467.42857142857144 332 Z" fill="#d5f7d0" />
+<path d="M 467.42857142857144 332 L 472.22857142857146 320 H 524.3428571428572 L 529.1428571428571 332 M 467.42857142857144 332 L 472.22857142857146 344 H 524.3428571428572 L 529.1428571428571 332" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-4-11"><rect x="471.42857142857144" y="318" width="53.714285714285666" height="28" /></clipPath>
+<text x="498.2857142857143" y="332" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-4-11)">0</text>
+<path d="M 529.1428571428571 332 L 533.9428571428571 320 H 586.0571428571429 L 590.8571428571429 332 L 590.8571428571429 332 L 586.0571428571429 344 H 533.9428571428571 L 529.1428571428571 332 Z" fill="#d5f7d0" />
+<path d="M 529.1428571428571 332 L 533.9428571428571 320 H 586.0571428571429 L 590.8571428571429 332 M 529.1428571428571 332 L 533.9428571428571 344 H 586.0571428571429 L 590.8571428571429 332" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-4-13"><rect x="533.1428571428571" y="318" width="53.71428571428578" height="28" /></clipPath>
+<text x="560" y="332" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-4-13)">1</text>
+<path d="M 590.8571428571429 332 L 595.6571428571428 320 H 647.7714285714286 L 652.5714285714286 332 L 652.5714285714286 332 L 647.7714285714286 344 H 595.6571428571428 L 590.8571428571429 332 Z" fill="#d5f7d0" />
+<path d="M 590.8571428571429 332 L 595.6571428571428 320 H 647.7714285714286 L 652.5714285714286 332 M 590.8571428571429 332 L 595.6571428571428 344 H 647.7714285714286 L 652.5714285714286 332" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-4-15"><rect x="594.8571428571429" y="318" width="53.714285714285666" height="28" /></clipPath>
+<text x="621.7142857142858" y="332" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-4-15)">0</text>
+<path d="M 652.5714285714286 332 L 657.3714285714285 320 H 709.4857142857144 L 714.2857142857143 332 L 714.2857142857143 332 L 709.4857142857144 344 H 657.3714285714285 L 652.5714285714286 332 Z" fill="#d5f7d0" />
+<path d="M 652.5714285714286 332 L 657.3714285714285 320 H 709.4857142857144 L 714.2857142857143 332 M 652.5714285714286 332 L 657.3714285714285 344 H 709.4857142857144 L 714.2857142857143 332" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-4-17"><rect x="656.5714285714286" y="318" width="53.71428571428578" height="28" /></clipPath>
+<text x="683.4285714285714" y="332" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-4-17)">1</text>
+<path d="M 714.2857142857143 332 L 719.0857142857143 320 H 771.2 L 776 332 L 776 332 L 771.2 344 H 719.0857142857143 L 714.2857142857143 332 Z" fill="#efd8fc" />
+<path d="M 714.2857142857143 332 L 719.0857142857143 320 H 771.2 L 776 332 M 714.2857142857143 332 L 719.0857142857143 344 H 771.2 L 776 332" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-4-19"><rect x="718.2857142857143" y="318" width="53.714285714285666" height="28" /></clipPath>
+<text x="745.1428571428571" y="332" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-4-19)">0</text>
+<path d="M 776 332 L 780.8 320 H 832.9142857142858 L 837.7142857142858 332 L 837.7142857142858 332 L 832.9142857142858 344 H 780.8 L 776 332 Z" fill="#efd8fc" />
+<path d="M 776 332 L 780.8 320 H 832.9142857142858 L 837.7142857142858 332 M 776 332 L 780.8 344 H 832.9142857142858 L 837.7142857142858 332" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-4-21"><rect x="780" y="318" width="53.71428571428578" height="28" /></clipPath>
+<text x="806.8571428571429" y="332" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-4-21)">0</text>
+<path d="M 837.7142857142858 332 L 842.5142857142857 320 H 894.6285714285715 L 899.4285714285714 332 L 899.4285714285714 332 L 894.6285714285715 344 H 842.5142857142857 L 837.7142857142858 332 Z" fill="#efd8fc" />
+<path d="M 837.7142857142858 332 L 842.5142857142857 320 H 894.6285714285715 L 899.4285714285714 332 M 837.7142857142858 332 L 842.5142857142857 344 H 894.6285714285715 L 899.4285714285714 332" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-4-23"><rect x="841.7142857142858" y="318" width="53.714285714285666" height="28" /></clipPath>
+<text x="868.5714285714287" y="332" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-4-23)">1</text>
+<path d="M 899.4285714285714 332 L 904.2285714285714 320 H 956.3428571428573 L 961.1428571428572 332 L 961.1428571428572 332 L 956.3428571428573 344 H 904.2285714285714 L 899.4285714285714 332 Z" fill="#efd8fc" />
+<path d="M 899.4285714285714 332 L 904.2285714285714 320 H 956.3428571428573 L 961.1428571428572 332 M 899.4285714285714 332 L 904.2285714285714 344 H 956.3428571428573 L 961.1428571428572 332" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-4-25"><rect x="903.4285714285714" y="318" width="53.71428571428578" height="28" /></clipPath>
+<text x="930.2857142857143" y="332" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-4-25)">1</text>
+<path d="M 961.1428571428572 332 L 965.9428571428572 320 H 1018.0571428571429 L 1022.8571428571429 332 L 1022.8571428571429 332 L 1018.0571428571429 344 H 965.9428571428572 L 961.1428571428572 332 Z" fill="#fff3ba" />
+<path d="M 961.1428571428572 332 L 965.9428571428572 320 H 1018.0571428571429 L 1022.8571428571429 332 M 961.1428571428572 332 L 965.9428571428572 344 H 1018.0571428571429 L 1022.8571428571429 332" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-4-27"><rect x="965.1428571428572" y="318" width="53.714285714285666" height="28" /></clipPath>
+<text x="992" y="332" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-4-27)">1</text>
+<path d="M 1022.8571428571429 332 L 1027.6571428571428 320 H 1079.7714285714287 L 1084.5714285714287 332 L 1084.5714285714287 332 L 1079.7714285714287 344 H 1027.6571428571428 L 1022.8571428571429 332 Z" fill="#fff3ba" />
+<path d="M 1022.8571428571429 332 L 1027.6571428571428 320 H 1079.7714285714287 L 1084.5714285714287 332 M 1022.8571428571429 332 L 1027.6571428571428 344 H 1079.7714285714287 L 1084.5714285714287 332" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-4-29"><rect x="1026.857142857143" y="318" width="53.71428571428578" height="28" /></clipPath>
+<text x="1053.7142857142858" y="332" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-4-29)">1</text>
+<path d="M 1084.5714285714287 332 L 1089.3714285714286 320 H 1141.4857142857143 L 1146.2857142857142 332 L 1146.2857142857142 332 L 1141.4857142857143 344 H 1089.3714285714286 L 1084.5714285714287 332 Z" fill="#fff3ba" />
+<path d="M 1084.5714285714287 332 L 1089.3714285714286 320 H 1141.4857142857143 L 1146.2857142857142 332 M 1084.5714285714287 332 L 1089.3714285714286 344 H 1141.4857142857143 L 1146.2857142857142 332" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-4-31"><rect x="1088.5714285714287" y="318" width="53.71428571428555" height="28" /></clipPath>
+<text x="1115.4285714285716" y="332" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-4-31)">0</text>
+<path d="M 1146.2857142857142 332 L 1151.0857142857142 320 H 1295.7714285714287 L 1300.5714285714287 332 L 1300.5714285714287 332 L 1295.7714285714287 344 H 1151.0857142857142 L 1146.2857142857142 332 Z" fill="#fff3ba" />
+<path d="M 1146.2857142857142 332 L 1151.0857142857142 320 H 1295.7714285714287 L 1300.5714285714287 332 M 1146.2857142857142 332 L 1151.0857142857142 344 H 1295.7714285714287 L 1300.5714285714287 332" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-4-33"><rect x="1150.2857142857142" y="318" width="146.28571428571445" height="28" /></clipPath>
+<text x="1223.4285714285716" y="332" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-4-33)">0</text>
+<path d="M 1300.5714285714287 332 H 1424" fill="none" stroke="#374151" stroke-width="1.15" stroke-linecap="round" />
+</g>
+<line x1="12" y1="416" x2="1424" y2="416" stroke="#f1f3f6" stroke-width="1" />
+<text x="114" y="388" text-anchor="end" dominant-baseline="central" class="wb-name">十六进制</text>
+<g clip-path="url(#wb-plot-clip)">
+<path d="M 128 388 H 220.57142857142856" fill="none" stroke="#374151" stroke-width="1.15" stroke-linecap="round" />
+<path d="M 220.57142857142856 388 L 225.37142857142857 376 H 462.62857142857143 L 467.42857142857144 388 L 467.42857142857144 388 L 462.62857142857143 400 H 225.37142857142857 L 220.57142857142856 388 Z" fill="#d4ecff" />
+<path d="M 220.57142857142856 388 L 225.37142857142857 376 H 462.62857142857143 L 467.42857142857144 388 M 220.57142857142856 388 L 225.37142857142857 400 H 462.62857142857143 L 467.42857142857144 388" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-5-3"><rect x="224.57142857142856" y="374" width="238.8571428571429" height="28" /></clipPath>
+<text x="344" y="388" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-5-3)">A   (1010)</text>
+<path d="M 467.42857142857144 388 L 472.22857142857146 376 H 709.4857142857144 L 714.2857142857143 388 L 714.2857142857143 388 L 709.4857142857144 400 H 472.22857142857146 L 467.42857142857144 388 Z" fill="#d5f7d0" />
+<path d="M 467.42857142857144 388 L 472.22857142857146 376 H 709.4857142857144 L 714.2857142857143 388 M 467.42857142857144 388 L 472.22857142857146 400 H 709.4857142857144 L 714.2857142857143 388" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-5-11"><rect x="471.42857142857144" y="374" width="238.8571428571429" height="28" /></clipPath>
+<text x="590.8571428571429" y="388" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-5-11)">5   (0101)</text>
+<path d="M 714.2857142857143 388 L 719.0857142857143 376 H 956.3428571428573 L 961.1428571428572 388 L 961.1428571428572 388 L 956.3428571428573 400 H 719.0857142857143 L 714.2857142857143 388 Z" fill="#efd8fc" />
+<path d="M 714.2857142857143 388 L 719.0857142857143 376 H 956.3428571428573 L 961.1428571428572 388 M 714.2857142857143 388 L 719.0857142857143 400 H 956.3428571428573 L 961.1428571428572 388" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-5-19"><rect x="718.2857142857143" y="374" width="238.8571428571429" height="28" /></clipPath>
+<text x="837.7142857142858" y="388" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-5-19)">3   (0011)</text>
+<path d="M 961.1428571428572 388 L 965.9428571428572 376 H 1295.7714285714287 L 1300.5714285714287 388 L 1300.5714285714287 388 L 1295.7714285714287 400 H 965.9428571428572 L 961.1428571428572 388 Z" fill="#fff3ba" />
+<path d="M 961.1428571428572 388 L 965.9428571428572 376 H 1295.7714285714287 L 1300.5714285714287 388 M 961.1428571428572 388 L 965.9428571428572 400 H 1295.7714285714287 L 1300.5714285714287 388" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-5-27"><rect x="965.1428571428572" y="374" width="331.42857142857144" height="28" /></clipPath>
+<text x="1130.857142857143" y="388" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-5-27)">C   (1100)</text>
+<path d="M 1300.5714285714287 388 H 1424" fill="none" stroke="#374151" stroke-width="1.15" stroke-linecap="round" />
+</g>
+<line x1="12" y1="472" x2="1424" y2="472" stroke="#f1f3f6" stroke-width="1" />
+<text x="114" y="444" text-anchor="end" dominant-baseline="central" class="wb-name">接收字</text>
+<g clip-path="url(#wb-plot-clip)">
+<path d="M 128 432 L 128 432 H 1295.7714285714287 L 1300.5714285714287 444 L 1300.5714285714287 444 L 1295.7714285714287 456 H 128 L 128 456 Z" fill="url(#wb-hatch-x)" />
+<path d="M 128 432 L 128 432 H 1295.7714285714287 L 1300.5714285714287 444 M 128 456 L 128 456 H 1295.7714285714287 L 1300.5714285714287 444" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<path d="M 1300.5714285714287 444 L 1305.3714285714286 432 H 1424 L 1424 432 L 1424 456 L 1424 456 H 1305.3714285714286 L 1300.5714285714287 444 Z" fill="#d5f7d0" />
+<path d="M 1300.5714285714287 444 L 1305.3714285714286 432 H 1424 L 1424 432 M 1300.5714285714287 444 L 1305.3714285714286 456 H 1424 L 1424 456" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-6-38"><rect x="1304.5714285714287" y="430" width="115.42857142857133" height="28" /></clipPath>
+<text x="1366.7857142857142" y="444" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-6-38)">0xA53C</text>
+</g>
+<line x1="12" y1="528" x2="1424" y2="528" stroke="#f1f3f6" stroke-width="1" />
+<text x="114" y="500" text-anchor="end" dominant-baseline="central" class="wb-name">RX_VALID</text>
+<g clip-path="url(#wb-plot-clip)">
+<path d="M 128 512 H 1297.5714285714287 M 1297.5714285714287 512 L 1303.5714285714287 488 H 1424 M 1424 488 H 1424" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+</g>
+<line x1="189.71428571428572" y1="77" x2="189.71428571428572" y2="536" stroke="#1862ba" stroke-width="1.2" stroke-dasharray="4 3" />
+<rect x="128" y="58" width="76" height="19" rx="3" fill="#1862ba" />
+<text x="166" y="67.5" text-anchor="middle" dominant-baseline="central" class="wb-cur" fill="#ffffff">CS 0.5 μs</text>
+<line x1="1300.5714285714287" y1="77" x2="1300.5714285714287" y2="536" stroke="#076956" stroke-width="1.2" stroke-dasharray="4 3" />
+<rect x="1300.5714285714287" y="58" width="95.6" height="19" rx="3" fill="#076956" />
+<text x="1348.3714285714286" y="67.5" text-anchor="middle" dominant-baseline="central" class="wb-cur" fill="#ffffff">VALID 9.5 μs</text>
+<g clip-path="url(#wb-plot-clip)">
+<line x1="251.42857142857142" y1="164" x2="251.42857142857142" y2="137" stroke="#1862ba" stroke-width="1" stroke-dasharray="3 2" stroke-opacity="0.75" />
+<line x1="1177.142857142857" y1="164" x2="1177.142857142857" y2="137" stroke="#1862ba" stroke-width="1" stroke-dasharray="3 2" stroke-opacity="0.75" />
+<line x1="251.42857142857142" y1="137" x2="1177.142857142857" y2="137" stroke="#1862ba" stroke-width="1.35" />
+<path d="M 251.42857142857142 137 L 257.42857142857144 134 L 257.42857142857144 140 Z" fill="#1862ba" />
+<path d="M 1177.142857142857 137 L 1171.142857142857 134 L 1171.142857142857 140 Z" fill="#1862ba" />
+<rect x="625.2857142857142" y="127" width="178" height="20" rx="3" fill="#ffffff" stroke="#1862ba" stroke-width="0.9" />
+<text x="714.2857142857142" y="137" text-anchor="middle" dominant-baseline="central" class="wb-ann" fill="#1862ba">D15 → D0  (15T) = 7.5 μs</text>
+</g>
+</svg>

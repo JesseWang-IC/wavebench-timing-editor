@@ -1,14 +1,28 @@
-import type { ClockArrowDirection, ClockArrows, ClockEdge } from './types.ts';
+import type { ClockArrowDirection, ClockArrows, ClockEdge, ClockLevels } from './types.ts';
 
 export type ClockArrowTool = 'move' | ClockArrowDirection | 'erase';
 
-type ClockTiming = { delay: number; period: number; high: number };
+type ClockTiming = { delay: number; period: number; high: number; clockLevels?: ClockLevels };
 
 const MAX_CLOCK_CYCLES = 2000;
 
-function isClockEdgeKey(key: string): boolean {
+function isSlotKey(key: string): boolean {
   if (!/^[rf](0|[1-9]\d{0,3})$/.test(key)) return false;
   return Number(key.slice(1)) < MAX_CLOCK_CYCLES;
+}
+
+function isClockEdgeKey(key: string): boolean {
+  return key === 'pre' || isSlotKey(key.startsWith('!') ? key.slice(1) : key);
+}
+
+export function normalizeClockLevels(value: unknown): ClockLevels | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const levels: ClockLevels = {};
+  for (const [key, level] of Object.entries(value)) {
+    if ((key === 'pre' || isSlotKey(key)) && (level === 0 || level === 1)
+      && level !== (key.startsWith('r') ? 1 : 0)) levels[key] = level;
+  }
+  return Object.keys(levels).length ? levels : undefined;
 }
 
 export function normalizeClockArrows(value: unknown): ClockArrows | undefined {
@@ -40,7 +54,7 @@ export function clampClockHigh(high: number, period: number): number {
   return Math.min(maxHigh, Math.max(minHigh, safeHigh));
 }
 
-export function buildClockEdges(signal: ClockTiming, duration: number): ClockEdge[] {
+function periodicEdges(signal: ClockTiming, duration: number): ClockEdge[] {
   if (
     ![signal.delay, signal.period, signal.high, duration].every(Number.isFinite)
     || signal.period <= 0
@@ -71,13 +85,99 @@ export function buildClockEdges(signal: ClockTiming, duration: number): ClockEdg
     }
   }
 
-  transitions.sort((a, b) => a.time - b.time);
+  return transitions;
+}
+
+export function buildClockEdges(signal: ClockTiming, duration: number): ClockEdge[] {
+  const transitions = periodicEdges(signal, duration);
+  const overrides = signal.clockLevels;
+  if (overrides) {
+    if (signal.delay > 0 && overrides.pre === 1 && duration > 0) {
+      transitions.unshift({ key: 'pre', time: 0, cycle: -1, level: 1 });
+    }
+    for (const edge of transitions) {
+      const override = overrides[edge.key];
+      if (override !== undefined && override !== edge.level) {
+        edge.level = override;
+        // Don't transfer an arrow from a hidden rise to a new fall (or vice versa).
+        edge.key = '!' + edge.key;
+      }
+    }
+  }
   let level: 0 | 1 = 0;
   return transitions.filter((edge) => {
     if (edge.level === level) return false;
     level = edge.level;
     return true;
   });
+}
+
+export type ClockRange = { start: number; end: number };
+type ClockSlot = ClockRange & { key: string; original: 0 | 1; level: 0 | 1 };
+export type ClockRun = ClockRange & { level: 0 | 1; modified: boolean };
+export type ClockEdit = 'left' | 'right' | 'split' | 'high' | 'low' | 'restore' | 'reset';
+
+// Slot identity follows the cycle, not its absolute time. Retiming a clock
+// therefore preserves the edit pattern, including asymmetric duty cycles.
+function clockSlots(signal: ClockTiming, duration: number): ClockSlot[] {
+  const edges = periodicEdges(signal, duration);
+  if (signal.delay > 0) edges.unshift({ key: 'pre', time: 0, cycle: -1, level: 0 });
+  const slots: ClockSlot[] = [];
+  for (const [i, edge] of edges.entries()) {
+    const end = edges[i + 1]?.time ?? duration;
+    if (end <= edge.time) continue;
+    slots.push({ key: edge.key, start: edge.time, end, original: edge.level,
+      level: signal.clockLevels?.[edge.key] ?? edge.level });
+  }
+  return slots;
+}
+
+export function clockRuns(signal: ClockTiming, duration: number): ClockRun[] {
+  const runs: ClockRun[] = [];
+  for (const slot of clockSlots(signal, duration)) {
+    const prev = runs[runs.length - 1];
+    if (prev && prev.level === slot.level) {
+      prev.end = slot.end;
+      prev.modified ||= slot.original !== slot.level;
+    } else {
+      runs.push({ start: slot.start, end: slot.end, level: slot.level, modified: slot.original !== slot.level });
+    }
+  }
+  return runs;
+}
+
+export function clockRangeBetween(signal: ClockTiming, duration: number, a: number, b: number): ClockRange | null {
+  const min = Math.min(a, b);
+  const max = Math.max(a, b);
+  const slots = clockSlots(signal, duration);
+  const start = slots.find((s) => s.end > min + 1e-9)?.start;
+  const end = slots.reverse().find((s) => s.start < max - 1e-9)?.end;
+  return start !== undefined && end !== undefined && end > start ? { start, end } : null;
+}
+
+export function editClock(signal: ClockTiming, duration: number, edit: ClockEdit, at: number, until = at): ClockLevels | undefined {
+  if (edit === 'reset') return undefined;
+  let start = Math.min(at, until);
+  let end = Math.max(at, until);
+  let value: 0 | 1 | undefined = edit === 'high' ? 1 : edit === 'low' ? 0 : undefined;
+  if (edit === 'left' || edit === 'right' || edit === 'split') {
+    const runs = clockRuns(signal, duration);
+    const index = runs.findIndex((run) => run.start <= at && at < run.end);
+    const run = runs[index];
+    if (!run) return signal.clockLevels;
+    const other = runs[index + (edit === 'left' ? -2 : edit === 'right' ? 2 : 0)];
+    if (!other) return signal.clockLevels;
+    start = Math.min(run.start, other.start);
+    end = Math.max(run.end, other.end);
+    if (edit !== 'split') value = run.level;
+  }
+  const next = { ...signal.clockLevels };
+  for (const slot of clockSlots(signal, duration)) {
+    if (slot.end <= start + 1e-9 || slot.start >= end - 1e-9) continue;
+    if (value === undefined || value === slot.original) delete next[slot.key];
+    else next[slot.key] = value;
+  }
+  return normalizeClockLevels(next);
 }
 
 export function buildClockArrowPath(direction: ClockArrowDirection): string {

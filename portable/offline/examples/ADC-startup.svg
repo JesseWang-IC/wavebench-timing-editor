@@ -1,0 +1,172 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1460" height="720" viewBox="0 0 1460 720">
+<defs>
+<pattern id="wb-hatch-x" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#f6f7f9" /><line x1="0" y1="0" x2="0" y2="6" stroke="rgba(0, 0, 0, 0.45)" stroke-width="0.7" /></pattern>
+<clipPath id="wb-plot-clip"><rect x="128" y="36" width="1296" height="684" /></clipPath>
+</defs>
+<style>
+.wb-title{font:500 14px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:#14181f}.wb-tick{font:400 11px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#6c7788}.wb-name{font:400 14px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:#0041c4}.wb-meta{font:400 10px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#6c7788}.wb-cell{font:400 13px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:#111111}.wb-ann{font:400 12px "Helvetica Neue",Helvetica,Arial,sans-serif}.wb-cur{font:500 11px "Helvetica Neue",Helvetica,Arial,sans-serif}
+</style>
+<rect width="1460" height="720" fill="#ffffff" />
+<text x="18" y="24" class="wb-title">16 位 SAR ADC 启动时序   |   外部基准 · SPI 模式 0 · 时间为示例值</text>
+<text x="1424" y="24" text-anchor="end" class="wb-meta">0–51 μs · WaveBench</text>
+<line x1="128" y1="72" x2="128" y2="702" stroke="#cfd6e0" stroke-width="1" stroke-dasharray="1 3" />
+<line x1="128" y1="68" x2="128" y2="72" stroke="#9aa3b2" stroke-width="1" />
+<text x="128" y="51" text-anchor="middle" class="wb-tick">0</text>
+<line x1="382.11764705882354" y1="72" x2="382.11764705882354" y2="702" stroke="#cfd6e0" stroke-width="1" stroke-dasharray="1 3" />
+<line x1="382.11764705882354" y1="68" x2="382.11764705882354" y2="72" stroke="#9aa3b2" stroke-width="1" />
+<text x="382.11764705882354" y="51" text-anchor="middle" class="wb-tick">10</text>
+<line x1="636.2352941176471" y1="72" x2="636.2352941176471" y2="702" stroke="#cfd6e0" stroke-width="1" stroke-dasharray="1 3" />
+<line x1="636.2352941176471" y1="68" x2="636.2352941176471" y2="72" stroke="#9aa3b2" stroke-width="1" />
+<text x="636.2352941176471" y="51" text-anchor="middle" class="wb-tick">20</text>
+<line x1="890.3529411764706" y1="72" x2="890.3529411764706" y2="702" stroke="#cfd6e0" stroke-width="1" stroke-dasharray="1 3" />
+<line x1="890.3529411764706" y1="68" x2="890.3529411764706" y2="72" stroke="#9aa3b2" stroke-width="1" />
+<text x="890.3529411764706" y="51" text-anchor="middle" class="wb-tick">30</text>
+<line x1="1144.4705882352941" y1="72" x2="1144.4705882352941" y2="702" stroke="#cfd6e0" stroke-width="1" stroke-dasharray="1 3" />
+<line x1="1144.4705882352941" y1="68" x2="1144.4705882352941" y2="72" stroke="#9aa3b2" stroke-width="1" />
+<text x="1144.4705882352941" y="51" text-anchor="middle" class="wb-tick">40</text>
+<line x1="1398.5882352941176" y1="72" x2="1398.5882352941176" y2="702" stroke="#cfd6e0" stroke-width="1" stroke-dasharray="1 3" />
+<line x1="1398.5882352941176" y1="68" x2="1398.5882352941176" y2="72" stroke="#9aa3b2" stroke-width="1" />
+<text x="1398.5882352941176" y="51" text-anchor="middle" class="wb-tick">50</text>
+<text x="1432" y="51" class="wb-tick">μs</text>
+<line x1="128" y1="56" x2="128" y2="702" stroke="#9aa3b2" stroke-width="1" />
+<line x1="128" y1="72" x2="1424" y2="72" stroke="#9aa3b2" stroke-width="1" />
+<line x1="12" y1="136" x2="1424" y2="136" stroke="#f1f3f6" stroke-width="1" />
+<text x="114" y="108" text-anchor="end" dominant-baseline="central" class="wb-name">阶段</text>
+<g clip-path="url(#wb-plot-clip)">
+<path d="M 128 96 L 128 96 H 224.84705882352938 L 229.6470588235294 108 L 229.6470588235294 108 L 224.84705882352938 120 H 128 L 128 120 Z" fill="#ffffff" />
+<path d="M 128 96 L 128 96 H 224.84705882352938 L 229.6470588235294 108 M 128 120 L 128 120 H 224.84705882352938 L 229.6470588235294 108" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-0-0"><rect x="132" y="94" width="93.64705882352939" height="28" /></clipPath>
+<text x="174.3235294117647" y="108" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-0-0)">上电</text>
+<path d="M 229.6470588235294 108 L 234.4470588235294 96 H 529.7882352941176 L 534.5882352941176 108 L 534.5882352941176 108 L 529.7882352941176 120 H 234.4470588235294 L 229.6470588235294 108 Z" fill="#d4ecff" />
+<path d="M 229.6470588235294 108 L 234.4470588235294 96 H 529.7882352941176 L 534.5882352941176 108 M 229.6470588235294 108 L 234.4470588235294 120 H 529.7882352941176 L 534.5882352941176 108" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-0-4"><rect x="233.6470588235294" y="94" width="296.9411764705882" height="28" /></clipPath>
+<text x="382.1176470588235" y="108" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-0-4)">基准建立与复位保持</text>
+<path d="M 534.5882352941176 108 L 539.3882352941175 96 H 631.4352941176471 L 636.2352941176471 108 L 636.2352941176471 108 L 631.4352941176471 120 H 539.3882352941175 L 534.5882352941176 108 Z" fill="#efd8fc" />
+<path d="M 534.5882352941176 108 L 539.3882352941175 96 H 631.4352941176471 L 636.2352941176471 108 M 534.5882352941176 108 L 539.3882352941175 120 H 631.4352941176471 L 636.2352941176471 108" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-0-16"><rect x="538.5882352941176" y="94" width="93.6470588235295" height="28" /></clipPath>
+<text x="585.4117647058823" y="108" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-0-16)">复位恢复</text>
+<path d="M 636.2352941176471 108 L 641.035294117647 96 H 860.1411764705882 L 864.9411764705882 108 L 864.9411764705882 108 L 860.1411764705882 120 H 641.035294117647 L 636.2352941176471 108 Z" fill="#fff3ba" />
+<path d="M 636.2352941176471 108 L 641.035294117647 96 H 860.1411764705882 L 864.9411764705882 108 M 636.2352941176471 108 L 641.035294117647 120 H 860.1411764705882 L 864.9411764705882 108" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-0-20"><rect x="640.2352941176471" y="94" width="220.7058823529411" height="28" /></clipPath>
+<text x="750.5882352941176" y="108" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-0-20)">写入配置</text>
+<path d="M 864.9411764705882 108 L 869.7411764705881 96 H 987.2 L 992 108 L 992 108 L 987.2 120 H 869.7411764705881 L 864.9411764705882 108 Z" fill="#d4ecff" />
+<path d="M 864.9411764705882 108 L 869.7411764705881 96 H 987.2 L 992 108 M 864.9411764705882 108 L 869.7411764705881 120 H 987.2 L 992 108" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-0-29"><rect x="868.9411764705882" y="94" width="119.05882352941182" height="28" /></clipPath>
+<text x="928.4705882352941" y="108" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-0-29)">输入采集</text>
+<path d="M 992 108 L 996.8 96 H 1139.6705882352942 L 1144.4705882352941 108 L 1144.4705882352941 108 L 1139.6705882352942 120 H 996.8 L 992 108 Z" fill="#efd8fc" />
+<path d="M 992 108 L 996.8 96 H 1139.6705882352942 L 1144.4705882352941 108 M 992 108 L 996.8 120 H 1139.6705882352942 L 1144.4705882352941 108" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-0-34"><rect x="996" y="94" width="144.47058823529414" height="28" /></clipPath>
+<text x="1068.235294117647" y="108" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-0-34)">转换与等待</text>
+<path d="M 1144.4705882352941 108 L 1149.270588235294 96 H 1424 L 1424 96 L 1424 120 L 1424 120 H 1149.270588235294 L 1144.4705882352941 108 Z" fill="#d5f7d0" />
+<path d="M 1144.4705882352941 108 L 1149.270588235294 96 H 1424 L 1424 96 M 1144.4705882352941 108 L 1149.270588235294 120 H 1424 L 1424 120" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-0-40"><rect x="1148.4705882352941" y="94" width="271.52941176470586" height="28" /></clipPath>
+<text x="1288.735294117647" y="108" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-0-40)">读出首个样本</text>
+</g>
+<line x1="12" y1="192" x2="1424" y2="192" stroke="#f1f3f6" stroke-width="1" />
+<text x="114" y="164" text-anchor="end" dominant-baseline="central" class="wb-name">PWR_GOOD</text>
+<g clip-path="url(#wb-plot-clip)">
+<path d="M 128 176 H 226.6470588235294 M 226.6470588235294 176 L 232.6470588235294 152 H 1424 M 1424 152 H 1424" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+</g>
+<line x1="12" y1="248" x2="1424" y2="248" stroke="#f1f3f6" stroke-width="1" />
+<text x="114" y="220" text-anchor="end" dominant-baseline="central" class="wb-name">VREF_OK</text>
+<g clip-path="url(#wb-plot-clip)">
+<path d="M 128 232 H 480.764705882353 M 480.764705882353 232 L 486.764705882353 208 H 1424 M 1424 208 H 1424" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+</g>
+<line x1="12" y1="304" x2="1424" y2="304" stroke="#f1f3f6" stroke-width="1" />
+<text x="114" y="276" text-anchor="end" dominant-baseline="central" class="wb-name">RESET_N</text>
+<g clip-path="url(#wb-plot-clip)">
+<path d="M 128 288 H 531.5882352941176 M 531.5882352941176 288 L 537.5882352941176 264 H 1424 M 1424 264 H 1424" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+</g>
+<line x1="12" y1="360" x2="1424" y2="360" stroke="#f1f3f6" stroke-width="1" />
+<text x="114" y="332" text-anchor="end" dominant-baseline="central" class="wb-name">CNV</text>
+<g clip-path="url(#wb-plot-clip)">
+<path d="M 128 344 H 989 M 989 344 L 995 320 H 1014.4117647058823 M 1014.4117647058823 320 L 1020.4117647058823 344 H 1424 M 1424 344 H 1424" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+</g>
+<line x1="12" y1="416" x2="1424" y2="416" stroke="#f1f3f6" stroke-width="1" />
+<text x="114" y="388" text-anchor="end" dominant-baseline="central" class="wb-name">BUSY</text>
+<g clip-path="url(#wb-plot-clip)">
+<rect x="128" y="376" width="406.58823529411757" height="24" fill="url(#wb-hatch-x)" stroke="#000000" stroke-width="1.15" />
+<path d="M 534.5882352941176 400 H 995.3529411764705 M 995.3529411764705 400 L 1001.3529411764705 376 H 1116.0588235294117 M 1116.0588235294117 376 L 1122.0588235294117 400 H 1424 M 1424 400 H 1424" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+</g>
+<line x1="12" y1="472" x2="1424" y2="472" stroke="#f1f3f6" stroke-width="1" />
+<text x="114" y="444" text-anchor="end" dominant-baseline="central" class="wb-name">CS_N</text>
+<g clip-path="url(#wb-plot-clip)">
+<path d="M 128 432 H 633.2352941176471 M 633.2352941176471 432 L 639.2352941176471 456 H 861.9411764705882 M 861.9411764705882 456 L 867.9411764705882 432 H 1141.4705882352941 M 1141.4705882352941 432 L 1147.4705882352941 456 H 1370.1764705882354 M 1370.1764705882354 456 L 1376.1764705882354 432 H 1424 M 1424 432 H 1424" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+</g>
+<line x1="12" y1="528" x2="1424" y2="528" stroke="#f1f3f6" stroke-width="1" />
+<text x="114" y="500" text-anchor="end" dominant-baseline="central" class="wb-name">SCLK</text>
+<g clip-path="url(#wb-plot-clip)">
+<path d="M 128 512 H 645.9411764705883 M 646.8235294117648 512 L 651.0588235294118 488 H 653.1764705882352 M 653.1764705882352 488 L 657.4117647058823 512 H 659.5294117647059 M 659.5294117647059 512 L 663.7647058823529 488 H 665.8823529411765 M 665.8823529411765 488 L 670.1176470588235 512 H 672.2352941176471 M 672.2352941176471 512 L 676.4705882352941 488 H 678.5882352941176 M 678.5882352941176 488 L 682.8235294117646 512 H 684.9411764705883 M 684.9411764705883 512 L 689.1764705882354 488 H 691.2941176470588 M 691.2941176470588 488 L 695.5294117647059 512 H 697.6470588235294 M 697.6470588235294 512 L 701.8823529411765 488 H 704 M 704 488 L 708.2352941176471 512 H 710.3529411764706 M 710.3529411764706 512 L 714.5882352941177 488 H 716.7058823529411 M 716.7058823529411 488 L 720.9411764705882 512 H 723.0588235294117 M 723.0588235294117 512 L 727.2941176470588 488 H 729.4117647058823 M 729.4117647058823 488 L 733.6470588235294 512 H 735.7647058823529 M 735.7647058823529 512 L 740 488 H 742.1176470588235 M 742.1176470588235 488 L 746.3529411764706 512 H 748.4705882352941 M 748.4705882352941 512 L 752.7058823529412 488 H 754.8235294117646 M 754.8235294117646 488 L 759.0588235294117 512 H 761.1764705882352 M 761.1764705882352 512 L 765.4117647058823 488 H 767.5294117647059 M 767.5294117647059 488 L 771.7647058823529 512 H 773.8823529411765 M 773.8823529411765 512 L 778.1176470588235 488 H 780.2352941176471 M 780.2352941176471 488 L 784.4705882352941 512 H 786.5882352941176 M 786.5882352941176 512 L 790.8235294117646 488 H 792.9411764705882 M 792.9411764705882 488 L 797.1764705882352 512 H 799.2941176470589 M 799.2941176470589 512 L 803.529411764706 488 H 805.6470588235294 M 805.6470588235294 488 L 809.8823529411765 512 H 812 M 812 512 L 816.2352941176471 488 H 818.3529411764706 M 818.3529411764706 488 L 822.5882352941177 512 H 824.7058823529411 M 824.7058823529411 512 L 828.9411764705882 488 H 831.0588235294117 M 831.0588235294117 488 L 835.2941176470588 512 H 837.4117647058824 M 837.4117647058824 512 L 841.6470588235295 488 H 843.7647058823529 M 842.8823529411765 488 L 848.8823529411765 512 H 1154.1764705882351 M 1155.0588235294115 512 L 1159.2941176470588 488 H 1161.4117647058822 M 1161.4117647058822 488 L 1165.6470588235295 512 H 1167.764705882353 M 1167.7647058823532 512 L 1172 488 H 1174.1176470588236 M 1174.1176470588236 488 L 1178.3529411764705 512 H 1180.4705882352941 M 1180.470588235294 512 L 1184.7058823529412 488 H 1186.8235294117646 M 1186.8235294117649 488 L 1191.0588235294117 512 H 1193.1764705882354 M 1193.1764705882351 512 L 1197.4117647058824 488 H 1199.5294117647059 M 1199.529411764706 488 L 1203.764705882353 512 H 1205.8823529411766 M 1205.8823529411764 512 L 1210.1176470588236 488 H 1212.235294117647 M 1212.2352941176473 488 L 1216.4705882352941 512 H 1218.5882352941178 M 1218.5882352941178 512 L 1222.8235294117646 488 H 1224.9411764705883 M 1224.9411764705883 488 L 1229.1764705882351 512 H 1231.2941176470588 M 1231.2941176470586 512 L 1235.5294117647059 488 H 1237.6470588235293 M 1237.6470588235293 488 L 1241.8823529411766 512 H 1244 M 1244.0000000000002 512 L 1248.235294117647 488 H 1250.3529411764707 M 1250.3529411764707 488 L 1254.5882352941176 512 H 1256.7058823529412 M 1256.705882352941 512 L 1260.9411764705883 488 H 1263.0588235294117 M 1263.058823529412 488 L 1267.2941176470588 512 H 1269.4117647058824 M 1269.4117647058824 512 L 1273.6470588235293 488 H 1275.764705882353 M 1275.7647058823527 488 L 1280 512 H 1282.1176470588234 M 1282.1176470588234 512 L 1286.3529411764707 488 H 1288.4705882352941 M 1288.4705882352944 488 L 1292.7058823529412 512 H 1294.8235294117649 M 1294.8235294117649 512 L 1299.0588235294117 488 H 1301.1764705882354 M 1301.1764705882354 488 L 1305.4117647058822 512 H 1307.5294117647059 M 1307.5294117647056 512 L 1311.764705882353 488 H 1313.8823529411764 M 1313.8823529411766 488 L 1318.1176470588234 512 H 1320.235294117647 M 1320.2352941176468 512 L 1324.4705882352941 488 H 1326.5882352941176 M 1326.5882352941178 488 L 1330.8235294117646 512 H 1332.9411764705883 M 1332.941176470588 512 L 1337.1764705882354 488 H 1339.2941176470588 M 1339.294117647059 488 L 1343.5294117647059 512 H 1345.6470588235295 M 1345.6470588235295 512 L 1349.8823529411764 488 H 1352 M 1351.1176470588234 488 L 1357.1176470588234 512 H 1424 M 1424 512 H 1424" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+</g>
+<line x1="12" y1="584" x2="1424" y2="584" stroke="#f1f3f6" stroke-width="1" />
+<text x="114" y="556" text-anchor="end" dominant-baseline="central" class="wb-name">SDI</text>
+<g clip-path="url(#wb-plot-clip)">
+<path d="M 128 544 L 128 544 H 637.7882352941176 L 642.5882352941176 556 L 642.5882352941176 556 L 637.7882352941176 568 H 128 L 128 568 Z" fill="url(#wb-hatch-x)" />
+<path d="M 128 544 L 128 544 H 637.7882352941176 L 642.5882352941176 556 M 128 568 L 128 568 H 637.7882352941176 L 642.5882352941176 556" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<path d="M 642.5882352941176 556 L 647.3882352941175 544 H 847.4352941176471 L 852.2352941176471 556 L 852.2352941176471 556 L 847.4352941176471 568 H 647.3882352941175 L 642.5882352941176 556 Z" fill="#fff3ba" />
+<path d="M 642.5882352941176 556 L 647.3882352941175 544 H 847.4352941176471 L 852.2352941176471 556 M 642.5882352941176 556 L 647.3882352941175 568 H 847.4352941176471 L 852.2352941176471 556" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-8-81"><rect x="646.5882352941176" y="542" width="201.6470588235295" height="28" /></clipPath>
+<text x="747.4117647058823" y="556" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-8-81)">CFG[15:0]</text>
+<path d="M 852.2352941176471 556 L 857.035294117647 544 H 1424 L 1424 544 L 1424 568 L 1424 568 H 857.035294117647 L 852.2352941176471 556 Z" fill="url(#wb-hatch-x)" />
+<path d="M 852.2352941176471 556 L 857.035294117647 544 H 1424 L 1424 544 M 852.2352941176471 556 L 857.035294117647 568 H 1424 L 1424 568" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+</g>
+<line x1="12" y1="640" x2="1424" y2="640" stroke="#f1f3f6" stroke-width="1" />
+<text x="114" y="612" text-anchor="end" dominant-baseline="central" class="wb-name">SDO</text>
+<g clip-path="url(#wb-plot-clip)">
+<path d="M 128 612 H 1150.8235294117646" fill="none" stroke="#374151" stroke-width="1.15" stroke-linecap="round" />
+<text x="634.9117647058823" y="604" text-anchor="middle" class="wb-meta">Hi-Z</text>
+<path d="M 1150.8235294117646 612 L 1155.6235294117646 600 H 1368.3764705882354 L 1373.1764705882354 612 L 1373.1764705882354 612 L 1368.3764705882354 624 H 1155.6235294117646 L 1150.8235294117646 612 Z" fill="#d5f7d0" />
+<path d="M 1150.8235294117646 612 L 1155.6235294117646 600 H 1368.3764705882354 L 1373.1764705882354 612 M 1150.8235294117646 612 L 1155.6235294117646 624 H 1368.3764705882354 L 1373.1764705882354 612" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+<clipPath id="wb-c-9-161"><rect x="1154.8235294117646" y="598" width="214.35294117647072" height="28" /></clipPath>
+<text x="1262" y="612" text-anchor="middle" dominant-baseline="central" class="wb-cell" clip-path="url(#wb-c-9-161)">D[15:0]  =  0xA53C</text>
+<path d="M 1373.1764705882354 612 H 1424" fill="none" stroke="#374151" stroke-width="1.15" stroke-linecap="round" />
+</g>
+<line x1="12" y1="696" x2="1424" y2="696" stroke="#f1f3f6" stroke-width="1" />
+<text x="114" y="668" text-anchor="end" dominant-baseline="central" class="wb-name">RX_VALID</text>
+<g clip-path="url(#wb-plot-clip)">
+<path d="M 128 680 H 1370.1764705882354 M 1370.1764705882354 680 L 1376.1764705882354 656 H 1424 M 1424 656 H 1424" fill="none" stroke="#000000" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />
+</g>
+<line x1="992" y1="77" x2="992" y2="704" stroke="#793ab9" stroke-width="1.2" stroke-dasharray="4 3" />
+<rect x="916" y="58" width="76" height="19" rx="3" fill="#793ab9" />
+<text x="954" y="67.5" text-anchor="middle" dominant-baseline="central" class="wb-cur" fill="#ffffff">CNV 34 μs</text>
+<line x1="1373.1764705882354" y1="77" x2="1373.1764705882354" y2="704" stroke="#076956" stroke-width="1.2" stroke-dasharray="4 3" />
+<rect x="1335.2" y="58" width="88.8" height="19" rx="3" fill="#076956" />
+<text x="1379.6000000000001" y="67.5" text-anchor="middle" dominant-baseline="central" class="wb-cur" fill="#ffffff">VALID 49 μs</text>
+<g clip-path="url(#wb-plot-clip)">
+<line x1="229.6470588235294" y1="164" x2="229.6470588235294" y2="137" stroke="#1862ba" stroke-width="1" stroke-dasharray="3 2" stroke-opacity="0.75" />
+<line x1="483.764705882353" y1="220" x2="483.764705882353" y2="137" stroke="#1862ba" stroke-width="1" stroke-dasharray="3 2" stroke-opacity="0.75" />
+<line x1="229.6470588235294" y1="137" x2="483.764705882353" y2="137" stroke="#1862ba" stroke-width="1.35" />
+<path d="M 229.6470588235294 137 L 235.6470588235294 134 L 235.6470588235294 140 Z" fill="#1862ba" />
+<path d="M 483.764705882353 137 L 477.764705882353 134 L 477.764705882353 140 Z" fill="#1862ba" />
+<rect x="311.2058823529412" y="127" width="91" height="20" rx="3" fill="#ffffff" stroke="#1862ba" stroke-width="0.9" />
+<text x="356.7058823529412" y="137" text-anchor="middle" dominant-baseline="central" class="wb-ann" fill="#1862ba"><tspan font-style="italic">t</tspan><tspan dy="2.4" font-size="74%">REF</tspan><tspan dy="-2.4"> = 10 μs</tspan></text>
+<line x1="534.5882352941176" y1="276" x2="534.5882352941176" y2="249" stroke="#793ab9" stroke-width="1" stroke-dasharray="3 2" stroke-opacity="0.75" />
+<line x1="636.2352941176471" y1="444" x2="636.2352941176471" y2="249" stroke="#793ab9" stroke-width="1" stroke-dasharray="3 2" stroke-opacity="0.75" />
+<line x1="534.5882352941176" y1="249" x2="636.2352941176471" y2="249" stroke="#793ab9" stroke-width="1.35" />
+<path d="M 534.5882352941176 249 L 540.5882352941176 246 L 540.5882352941176 252 Z" fill="#793ab9" />
+<path d="M 636.2352941176471 249 L 630.2352941176471 246 L 630.2352941176471 252 Z" fill="#793ab9" />
+<rect x="543.4117647058823" y="239" width="84" height="20" rx="3" fill="#ffffff" stroke="#793ab9" stroke-width="0.9" />
+<text x="585.4117647058823" y="249" text-anchor="middle" dominant-baseline="central" class="wb-ann" fill="#793ab9"><tspan font-style="italic">t</tspan><tspan dy="2.4" font-size="74%">REC</tspan><tspan dy="-2.4"> = 4 μs</tspan></text>
+<line x1="864.9411764705882" y1="444" x2="864.9411764705882" y2="305" stroke="#1862ba" stroke-width="1" stroke-dasharray="3 2" stroke-opacity="0.75" />
+<line x1="992" y1="332" x2="992" y2="305" stroke="#1862ba" stroke-width="1" stroke-dasharray="3 2" stroke-opacity="0.75" />
+<line x1="864.9411764705882" y1="305" x2="992" y2="305" stroke="#1862ba" stroke-width="1.35" />
+<path d="M 864.9411764705882 305 L 870.9411764705882 302 L 870.9411764705882 308 Z" fill="#1862ba" />
+<path d="M 992 305 L 986 302 L 986 308 Z" fill="#1862ba" />
+<rect x="886.4705882352941" y="295" width="84" height="20" rx="3" fill="#ffffff" stroke="#1862ba" stroke-width="0.9" />
+<text x="928.4705882352941" y="305" text-anchor="middle" dominant-baseline="central" class="wb-ann" fill="#1862ba"><tspan font-style="italic">t</tspan><tspan dy="2.4" font-size="74%">ACQ</tspan><tspan dy="-2.4"> = 5 μs</tspan></text>
+<line x1="992" y1="332" x2="992" y2="305" stroke="#793ab9" stroke-width="1" stroke-dasharray="3 2" stroke-opacity="0.75" />
+<line x1="1119.0588235294117" y1="388" x2="1119.0588235294117" y2="305" stroke="#793ab9" stroke-width="1" stroke-dasharray="3 2" stroke-opacity="0.75" />
+<line x1="992" y1="305" x2="1119.0588235294117" y2="305" stroke="#793ab9" stroke-width="1.35" />
+<path d="M 992 305 L 998 302 L 998 308 Z" fill="#793ab9" />
+<path d="M 1119.0588235294117 305 L 1113.0588235294117 302 L 1113.0588235294117 308 Z" fill="#793ab9" />
+<rect x="1011.0294117647059" y="295" width="89" height="20" rx="3" fill="#ffffff" stroke="#793ab9" stroke-width="0.9" />
+<text x="1055.5294117647059" y="305" text-anchor="middle" dominant-baseline="central" class="wb-ann" fill="#793ab9"><tspan font-style="italic">t</tspan><tspan dy="2.4" font-size="74%">CONV</tspan><tspan dy="-2.4"> = 5 μs</tspan></text>
+<line x1="1144.4705882352941" y1="444" x2="1144.4705882352941" y2="417" stroke="#076956" stroke-width="1" stroke-dasharray="3 2" stroke-opacity="0.75" />
+<line x1="1373.1764705882354" y1="444" x2="1373.1764705882354" y2="417" stroke="#076956" stroke-width="1" stroke-dasharray="3 2" stroke-opacity="0.75" />
+<line x1="1144.4705882352941" y1="417" x2="1373.1764705882354" y2="417" stroke="#076956" stroke-width="1.35" />
+<path d="M 1144.4705882352941 417 L 1150.4705882352941 414 L 1150.4705882352941 420 Z" fill="#076956" />
+<path d="M 1373.1764705882354 417 L 1367.1764705882354 414 L 1367.1764705882354 420 Z" fill="#076956" />
+<rect x="1214.3235294117649" y="407" width="89" height="20" rx="3" fill="#ffffff" stroke="#076956" stroke-width="0.9" />
+<text x="1258.8235294117649" y="417" text-anchor="middle" dominant-baseline="central" class="wb-ann" fill="#076956"><tspan font-style="italic">t</tspan><tspan dy="2.4" font-size="74%">READ</tspan><tspan dy="-2.4"> = 9 μs</tspan></text>
+</g>
+</svg>

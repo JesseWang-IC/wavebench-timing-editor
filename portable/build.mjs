@@ -1,10 +1,11 @@
 import { build } from 'vite';
 import react from '@vitejs/plugin-react';
 import { execFileSync } from 'node:child_process';
-import { copyFile, mkdir, readFile, readdir, writeFile, access } from 'node:fs/promises';
+import { copyFile, cp, mkdir, readFile, readdir, writeFile, access } from 'node:fs/promises';
 import { dirname, resolve, join, parse } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { DEFAULT_PORT } from './server.mjs';
 
 const source = dirname(fileURLToPath(import.meta.url));
 const project = resolve(source, '..');
@@ -25,7 +26,8 @@ if (runtimeInfo.platform !== 'win32' || runtimeInfo.arch !== 'x64') {
 
 const builtAt = new Date().toISOString();
 const buildId = builtAt.replace(/[-:.TZ]/g, '');
-const name = `WaveBench-v${version}-Windows-x64-${buildId}`;
+const offline = process.argv.includes('--offline');
+const name = `WaveBench-v${version}-Windows-x64-${offline ? 'Offline-MCP-' : ''}${buildId}`;
 const outputs = resolve(project, 'outputs');
 const destination = resolve(outputs, name);
 const packages = new Set();
@@ -72,7 +74,7 @@ await copyFile(join(project, 'dist-mcp', 'wavebench-mcp.mjs'), join(destination,
 await copyFile(runtime, join(destination, 'runtime/node.exe'));
 await copyFile(join(source, 'Start.cmd'), join(destination, '启动编辑器.cmd'));
 await copyFile(join(source, 'Stop.cmd'), join(destination, '关闭编辑器.cmd'));
-await copyFile(join(source, 'GenerateMcpConfig.cmd'), join(destination, '生成MCP配置.cmd'));
+if (!offline) await copyFile(join(source, 'GenerateMcpConfig.cmd'), join(destination, '生成MCP配置.cmd'));
 await copyFile(join(source, 'README.zh-CN.txt'), join(destination, '使用说明.txt'));
 await copyFile(join(project, 'docs', 'MCP-GUIDE.md'), join(destination, 'AI大模型接入说明.md'));
 await copyFile(join(project, 'LICENSE.md'), join(destination, 'LICENSE.md'));
@@ -83,7 +85,7 @@ const manifest = {
   buildId,
   builtAt,
   runtime: runtimeInfo,
-  defaultUrl: 'http://127.0.0.1:43180/',
+  defaultUrl: `http://127.0.0.1:${DEFAULT_PORT}/`,
 };
 await writeFile(join(destination, 'app/build-info.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 
@@ -138,6 +140,32 @@ await writeFile(join(destination, 'licenses/Node.js-LICENSE.txt'), nodeLicense);
 notices.push(`Node.js ${runtimeInfo.version}`, 'licenses/Node.js-LICENSE.txt', nodeLicenseUrl, '');
 await writeFile(join(destination, 'THIRD-PARTY-NOTICES.txt'), notices.join('\r\n'));
 
+if (offline) {
+  const extra = join(source, 'offline');
+  await mkdir(join(destination, 'examples'));
+  await mkdir(join(destination, 'docs'));
+  for (const item of [
+    'app/setup.mjs', 'app/settings.mjs', 'app/run-mcp.mjs', 'docs/Agent提示词.txt',
+    '00-请先阅读.txt', '01-Setup-MCP.cmd', '02-Start-Editor.cmd', '03-Stop-Editor.cmd',
+    'examples/ADC-startup.json', 'examples/ADC-readout.json', 'examples/ADC-startup.svg', 'examples/ADC-readout.svg',
+  ]) {
+    await copyFile(join(extra, item), join(destination, item));
+  }
+  await copyFile(join(project, 'docs', 'MCP-GUIDE.md'), join(destination, 'docs', 'MCP-GUIDE.md'));
+  // Package the exact sources used by this offline build.
+  const srcFile = join(destination, 'docs', `WaveBench-v${version}-source.zip`);
+  const srcDir = join(outputs, 'source-' + buildId);
+  await mkdir(srcDir);
+  for (const entry of [
+    'src', 'mcp', 'dist-mcp', 'tests', 'portable', 'public', 'docs',
+    'index.html', 'package.json', 'package-lock.json', 'tsconfig.json', 'vite.config.ts',
+    'README.md', 'LICENSE.md', 'THIRD-PARTY-NOTICES.md', 'CHANGELOG.md', 'SECURITY.md', '.gitignore',
+  ]) {
+    await cp(join(project, entry), join(srcDir, entry), { recursive: true });
+  }
+  zipDirectory(srcDir, srcFile, false);
+}
+
 const hashes = [];
 async function inventoryFiles(directory) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -160,19 +188,18 @@ try {
 } catch (error) {
   if (error.code !== 'ENOENT') throw error;
 }
-execFileSync(
-  'powershell.exe',
-  [
-    '-NoProfile',
-    '-NonInteractive',
-    '-Command',
-    'Add-Type -AssemblyName System.IO.Compression.FileSystem\n[System.IO.Compression.ZipFile]::CreateFromDirectory($env:WAVEBENCH_PACKAGE_DIR, $env:WAVEBENCH_PACKAGE_ZIP, [System.IO.Compression.CompressionLevel]::Optimal, $true)',
-  ],
-  {
-    env: { ...process.env, WAVEBENCH_PACKAGE_DIR: destination, WAVEBENCH_PACKAGE_ZIP: archive },
-    windowsHide: true,
-    stdio: 'inherit',
-  },
-);
+function zipDirectory(directory, filename, includeRoot) {
+  execFileSync('powershell.exe', [
+    '-NoProfile', '-NonInteractive', '-Command',
+    'Add-Type -AssemblyName System.IO.Compression.FileSystem\n' +
+    '[System.IO.Compression.ZipFile]::CreateFromDirectory($env:WAVEBENCH_PACKAGE_DIR, ' +
+    '$env:WAVEBENCH_PACKAGE_ZIP, [System.IO.Compression.CompressionLevel]::Optimal, ' +
+    (includeRoot ? '$true' : '$false') + ', [System.Text.Encoding]::UTF8)',
+  ], {
+    env: { ...process.env, WAVEBENCH_PACKAGE_DIR: directory, WAVEBENCH_PACKAGE_ZIP: filename },
+    windowsHide: true, stdio: 'inherit',
+  });
+}
+zipDirectory(destination, archive, true);
 await access(archive);
 console.log(`\nPortable folder: ${destination}\nPortable ZIP: ${archive}`);

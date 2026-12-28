@@ -1,0 +1,639 @@
+{
+  "title": "16 位 SAR ADC 首次读回   |   局部 0 μs 对应总图 39.5 μs · SCLK 2 MHz · 上升沿采样 · MSB 优先",
+  "signals": [
+    {
+      "id": "sig-cs-n-0",
+      "name": "CS_N",
+      "kind": "bit",
+      "period": 4,
+      "high": 2,
+      "delay": 0,
+      "color": "#0f62fe",
+      "transitions": [
+        {
+          "time": 0,
+          "level": "1"
+        },
+        {
+          "time": 0.5,
+          "level": "0"
+        },
+        {
+          "time": 9.5,
+          "level": "1"
+        }
+      ]
+    },
+    {
+      "id": "sig-sclk-1",
+      "name": "SCLK",
+      "kind": "bit",
+      "period": 4,
+      "high": 2,
+      "delay": 0,
+      "color": "#0f62fe",
+      "transitions": [
+        {
+          "time": 0,
+          "level": "0"
+        },
+        {
+          "time": 1,
+          "level": "1"
+        },
+        {
+          "time": 1.25,
+          "level": "0"
+        },
+        {
+          "time": 1.5,
+          "level": "1"
+        },
+        {
+          "time": 1.75,
+          "level": "0"
+        },
+        {
+          "time": 2,
+          "level": "1"
+        },
+        {
+          "time": 2.25,
+          "level": "0"
+        },
+        {
+          "time": 2.5,
+          "level": "1"
+        },
+        {
+          "time": 2.75,
+          "level": "0"
+        },
+        {
+          "time": 3,
+          "level": "1"
+        },
+        {
+          "time": 3.25,
+          "level": "0"
+        },
+        {
+          "time": 3.5,
+          "level": "1"
+        },
+        {
+          "time": 3.75,
+          "level": "0"
+        },
+        {
+          "time": 4,
+          "level": "1"
+        },
+        {
+          "time": 4.25,
+          "level": "0"
+        },
+        {
+          "time": 4.5,
+          "level": "1"
+        },
+        {
+          "time": 4.75,
+          "level": "0"
+        },
+        {
+          "time": 5,
+          "level": "1"
+        },
+        {
+          "time": 5.25,
+          "level": "0"
+        },
+        {
+          "time": 5.5,
+          "level": "1"
+        },
+        {
+          "time": 5.75,
+          "level": "0"
+        },
+        {
+          "time": 6,
+          "level": "1"
+        },
+        {
+          "time": 6.25,
+          "level": "0"
+        },
+        {
+          "time": 6.5,
+          "level": "1"
+        },
+        {
+          "time": 6.75,
+          "level": "0"
+        },
+        {
+          "time": 7,
+          "level": "1"
+        },
+        {
+          "time": 7.25,
+          "level": "0"
+        },
+        {
+          "time": 7.5,
+          "level": "1"
+        },
+        {
+          "time": 7.75,
+          "level": "0"
+        },
+        {
+          "time": 8,
+          "level": "1"
+        },
+        {
+          "time": 8.25,
+          "level": "0"
+        },
+        {
+          "time": 8.5,
+          "level": "1"
+        },
+        {
+          "time": 8.75,
+          "level": "0"
+        }
+      ]
+    },
+    {
+      "id": "sig-sdo-2",
+      "name": "SDO",
+      "kind": "bit",
+      "period": 4,
+      "high": 2,
+      "delay": 0,
+      "color": "#0f62fe",
+      "transitions": [
+        {
+          "time": 0,
+          "level": "Z"
+        },
+        {
+          "time": 0.75,
+          "level": "1"
+        },
+        {
+          "time": 1.25,
+          "level": "0"
+        },
+        {
+          "time": 1.75,
+          "level": "1"
+        },
+        {
+          "time": 2.25,
+          "level": "0"
+        },
+        {
+          "time": 3.25,
+          "level": "1"
+        },
+        {
+          "time": 3.75,
+          "level": "0"
+        },
+        {
+          "time": 4.25,
+          "level": "1"
+        },
+        {
+          "time": 4.75,
+          "level": "0"
+        },
+        {
+          "time": 5.75,
+          "level": "1"
+        },
+        {
+          "time": 7.75,
+          "level": "0"
+        },
+        {
+          "time": 9.5,
+          "level": "Z"
+        }
+      ]
+    },
+    {
+      "id": "sig---3",
+      "name": "位序",
+      "kind": "data",
+      "period": 0.25,
+      "high": 0.125,
+      "delay": 0,
+      "color": "#7442b8",
+      "cellGroups": [
+        {
+          "start": 0,
+          "end": 3,
+          "label": "",
+          "color": "#1a202c",
+          "cellKind": "Z"
+        },
+        {
+          "start": 3,
+          "end": 5,
+          "label": "D15",
+          "color": "#1f77b4",
+          "cellKind": "data"
+        },
+        {
+          "start": 5,
+          "end": 7,
+          "label": "D14",
+          "color": "#1f77b4",
+          "cellKind": "data"
+        },
+        {
+          "start": 7,
+          "end": 9,
+          "label": "D13",
+          "color": "#1f77b4",
+          "cellKind": "data"
+        },
+        {
+          "start": 9,
+          "end": 11,
+          "label": "D12",
+          "color": "#1f77b4",
+          "cellKind": "data"
+        },
+        {
+          "start": 11,
+          "end": 13,
+          "label": "D11",
+          "color": "#2a8f4c",
+          "cellKind": "data"
+        },
+        {
+          "start": 13,
+          "end": 15,
+          "label": "D10",
+          "color": "#2a8f4c",
+          "cellKind": "data"
+        },
+        {
+          "start": 15,
+          "end": 17,
+          "label": "D9",
+          "color": "#2a8f4c",
+          "cellKind": "data"
+        },
+        {
+          "start": 17,
+          "end": 19,
+          "label": "D8",
+          "color": "#2a8f4c",
+          "cellKind": "data"
+        },
+        {
+          "start": 19,
+          "end": 21,
+          "label": "D7",
+          "color": "#7442b8",
+          "cellKind": "data"
+        },
+        {
+          "start": 21,
+          "end": 23,
+          "label": "D6",
+          "color": "#7442b8",
+          "cellKind": "data"
+        },
+        {
+          "start": 23,
+          "end": 25,
+          "label": "D5",
+          "color": "#7442b8",
+          "cellKind": "data"
+        },
+        {
+          "start": 25,
+          "end": 27,
+          "label": "D4",
+          "color": "#7442b8",
+          "cellKind": "data"
+        },
+        {
+          "start": 27,
+          "end": 29,
+          "label": "D3",
+          "color": "#c96a12",
+          "cellKind": "data"
+        },
+        {
+          "start": 29,
+          "end": 31,
+          "label": "D2",
+          "color": "#c96a12",
+          "cellKind": "data"
+        },
+        {
+          "start": 31,
+          "end": 33,
+          "label": "D1",
+          "color": "#c96a12",
+          "cellKind": "data"
+        },
+        {
+          "start": 33,
+          "end": 38,
+          "label": "D0",
+          "color": "#c96a12",
+          "cellKind": "data"
+        },
+        {
+          "start": 38,
+          "end": 42,
+          "label": "",
+          "color": "#1a202c",
+          "cellKind": "Z"
+        }
+      ]
+    },
+    {
+      "id": "sig---4",
+      "name": "位值",
+      "kind": "data",
+      "period": 0.25,
+      "high": 0.125,
+      "delay": 0,
+      "color": "#c96a12",
+      "cellGroups": [
+        {
+          "start": 0,
+          "end": 3,
+          "label": "",
+          "color": "#1a202c",
+          "cellKind": "Z"
+        },
+        {
+          "start": 3,
+          "end": 5,
+          "label": "1",
+          "color": "#1f77b4",
+          "cellKind": "data"
+        },
+        {
+          "start": 5,
+          "end": 7,
+          "label": "0",
+          "color": "#1f77b4",
+          "cellKind": "data"
+        },
+        {
+          "start": 7,
+          "end": 9,
+          "label": "1",
+          "color": "#1f77b4",
+          "cellKind": "data"
+        },
+        {
+          "start": 9,
+          "end": 11,
+          "label": "0",
+          "color": "#1f77b4",
+          "cellKind": "data"
+        },
+        {
+          "start": 11,
+          "end": 13,
+          "label": "0",
+          "color": "#2a8f4c",
+          "cellKind": "data"
+        },
+        {
+          "start": 13,
+          "end": 15,
+          "label": "1",
+          "color": "#2a8f4c",
+          "cellKind": "data"
+        },
+        {
+          "start": 15,
+          "end": 17,
+          "label": "0",
+          "color": "#2a8f4c",
+          "cellKind": "data"
+        },
+        {
+          "start": 17,
+          "end": 19,
+          "label": "1",
+          "color": "#2a8f4c",
+          "cellKind": "data"
+        },
+        {
+          "start": 19,
+          "end": 21,
+          "label": "0",
+          "color": "#7442b8",
+          "cellKind": "data"
+        },
+        {
+          "start": 21,
+          "end": 23,
+          "label": "0",
+          "color": "#7442b8",
+          "cellKind": "data"
+        },
+        {
+          "start": 23,
+          "end": 25,
+          "label": "1",
+          "color": "#7442b8",
+          "cellKind": "data"
+        },
+        {
+          "start": 25,
+          "end": 27,
+          "label": "1",
+          "color": "#7442b8",
+          "cellKind": "data"
+        },
+        {
+          "start": 27,
+          "end": 29,
+          "label": "1",
+          "color": "#c96a12",
+          "cellKind": "data"
+        },
+        {
+          "start": 29,
+          "end": 31,
+          "label": "1",
+          "color": "#c96a12",
+          "cellKind": "data"
+        },
+        {
+          "start": 31,
+          "end": 33,
+          "label": "0",
+          "color": "#c96a12",
+          "cellKind": "data"
+        },
+        {
+          "start": 33,
+          "end": 38,
+          "label": "0",
+          "color": "#c96a12",
+          "cellKind": "data"
+        },
+        {
+          "start": 38,
+          "end": 42,
+          "label": "",
+          "color": "#1a202c",
+          "cellKind": "Z"
+        }
+      ]
+    },
+    {
+      "id": "sig---5",
+      "name": "十六进制",
+      "kind": "data",
+      "period": 0.25,
+      "high": 0.125,
+      "delay": 0,
+      "color": "#1a202c",
+      "cellGroups": [
+        {
+          "start": 0,
+          "end": 3,
+          "label": "",
+          "color": "#1a202c",
+          "cellKind": "Z"
+        },
+        {
+          "start": 3,
+          "end": 11,
+          "label": "A   (1010)",
+          "color": "#1f77b4",
+          "cellKind": "data"
+        },
+        {
+          "start": 11,
+          "end": 19,
+          "label": "5   (0101)",
+          "color": "#2a8f4c",
+          "cellKind": "data"
+        },
+        {
+          "start": 19,
+          "end": 27,
+          "label": "3   (0011)",
+          "color": "#7442b8",
+          "cellKind": "data"
+        },
+        {
+          "start": 27,
+          "end": 38,
+          "label": "C   (1100)",
+          "color": "#c96a12",
+          "cellKind": "data"
+        },
+        {
+          "start": 38,
+          "end": 42,
+          "label": "",
+          "color": "#1a202c",
+          "cellKind": "Z"
+        }
+      ]
+    },
+    {
+      "id": "sig---6",
+      "name": "接收字",
+      "kind": "data",
+      "period": 0.25,
+      "high": 0.125,
+      "delay": 0,
+      "color": "#1f77b4",
+      "cellGroups": [
+        {
+          "start": 0,
+          "end": 38,
+          "label": "",
+          "color": "#1f77b4",
+          "cellKind": "X"
+        },
+        {
+          "start": 38,
+          "end": 42,
+          "label": "0xA53C",
+          "color": "#2a8f4c",
+          "cellKind": "data"
+        }
+      ]
+    },
+    {
+      "id": "sig-rx-valid-7",
+      "name": "RX_VALID",
+      "kind": "bit",
+      "period": 4,
+      "high": 2,
+      "delay": 0,
+      "color": "#0f62fe",
+      "transitions": [
+        {
+          "time": 0,
+          "level": "0"
+        },
+        {
+          "time": 9.5,
+          "level": "1"
+        }
+      ]
+    }
+  ],
+  "duration": 10.5,
+  "snap": 0.05,
+  "unit": "us",
+  "cursors": [
+    {
+      "id": "cursor-0",
+      "name": "CS",
+      "time": 0.5,
+      "color": "#1862ba"
+    },
+    {
+      "id": "cursor-1",
+      "name": "VALID",
+      "time": 9.5,
+      "color": "#076956"
+    }
+  ],
+  "cursorPair": [
+    "cursor-0",
+    "cursor-1"
+  ],
+  "annotations": [
+    {
+      "id": "ann-1",
+      "kind": "dimension",
+      "fromSignalId": "sig-sclk-1",
+      "fromTime": 1,
+      "toSignalId": "sig-sclk-1",
+      "toTime": 8.5,
+      "label": "D15 → D0  (15T)",
+      "showDelta": true,
+      "color": "#1862ba",
+      "offset": -5
+    }
+  ],
+  "gaps": [],
+  "cursorTime": 0.5,
+  "cursorTime2": 9.5
+}

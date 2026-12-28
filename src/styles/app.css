@@ -663,6 +663,7 @@ textarea {
 
 /* ==================== CENTER CANVAS AREA ==================== */
 .wb-canvas-column {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -686,6 +687,16 @@ textarea {
 }
 
 /* Option 2: Drafting Desk + Centered Datasheet Artboard */
+.wb-zoom-banner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+.wb-zoom-banner span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wb-zoom-banner button { pointer-events: auto; }
 .wb-canvas-viewport {
   position: relative;
   flex: 1;
@@ -802,6 +813,37 @@ textarea {
 .wb-canvas-svg.tool-pan { cursor: grab; }
 .wb-canvas-svg.tool-panning { cursor: grabbing; }
 .wb-canvas-svg.tool-crosshair { cursor: crosshair; }
+.wb-canvas-svg.tool-crosshair .wb-row * { cursor: crosshair; }
+.wb-time-selection { color: var(--accent); font-variant-numeric: tabular-nums; }
+.wb-edge-style { flex: 1; justify-content: center; gap: 7px; }
+.wb-gesture-hint, .wb-clock-menu small {
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+.wb-clock-menu {
+  position: fixed;
+  z-index: 300;
+  width: min(284px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  display: grid;
+  padding: 11px 13px 13px;
+  gap: 9px;
+  border-radius: 10px;
+  background: var(--bg-panel);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 8px 26px #08193824, 0 2px 6px #08193812;
+  font-size: 13px;
+}
+.wb-clock-head { display: flex; align-items: center; gap: 10px; }
+.wb-clock-head strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-clock-head span { color: var(--accent); white-space: nowrap; font-size: 12px; }
+.wb-clock-head button { margin-left: auto; }
+.wb-clock-times { color: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
+.wb-clock-pair { display: grid; gap: 6px; grid-template-columns: 1fr 1fr; }
+.wb-clock-menu .wb-btn-bordered { justify-content: center; height: 30px; }
 
 .wb-svg-bg { fill: var(--bg-canvas); }
 .wb-grid-line { stroke: var(--wave-grid); stroke-width: 1; stroke-dasharray: 1 3; }
@@ -842,7 +884,7 @@ textarea {
 .wb-handle { cursor: ew-resize; }
 .wb-handle-hit { fill: transparent; }
 .wb-handle-delay circle, .wb-handle-delay line { fill: #0041c4; stroke: #0041c4; }
-.wb-handle-high rect, .wb-handle-high line { fill: #d97706; stroke: #d97706; }
+.wb-handle-high rect:not(.wb-handle-hit), .wb-handle-high line { fill: #d97706; stroke: #d97706; }
 .wb-handle-period path, .wb-handle-period line { fill: #7442b8; stroke: #7442b8; }
 
 .wb-cursor-group { cursor: ew-resize; outline: none; }
@@ -858,10 +900,12 @@ textarea {
 
 /* Pan / Time-Axis Rail */
 .wb-pan-rail {
+  overflow-x: auto;
+  scrollbar-width: thin;
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 26px;
+  height: 32px;
   padding: 0 10px;
   background: var(--bg-panel);
   border-top: 1px solid var(--border);
@@ -876,7 +920,7 @@ textarea {
 }
 
 .wb-pan-zoom-btn {
-  height: 19px;
+  height: 23px;
   padding: 0 6px;
   border: 1px solid var(--border);
   border-radius: 3px;
@@ -885,12 +929,16 @@ textarea {
   font-size: 11px;
   cursor: pointer;
 }
-.wb-pan-zoom-btn:hover {
+.wb-pan-zoom-btn:disabled { opacity: .45; cursor: default; }
+.wb-pan-zoom-btn[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.wb-pan-zoom-btn:not(:disabled):hover {
   border-color: var(--border-strong);
   color: var(--text);
 }
 
 .wb-pan-track {
+  min-width: 56px;
+  overflow: hidden;
   position: relative;
   flex: 1;
   height: 7px;
@@ -904,7 +952,7 @@ textarea {
   position: absolute;
   top: -1px;
   bottom: -1px;
-  min-width: 24px;
+  min-width: 2px;
   border-radius: 4px;
   background: var(--border-strong);
   cursor: grab;

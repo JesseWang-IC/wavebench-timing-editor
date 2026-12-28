@@ -1,5 +1,5 @@
 import { normalizeAnnotations } from './annotations.ts';
-import { clampClockHigh, normalizeClockArrows } from './clock-edges.ts';
+import { clampClockHigh, normalizeClockArrows, normalizeClockLevels } from './clock-edges.ts';
 import {
   DATA_CELL_COLORS,
   normalizeCellColors,
@@ -92,6 +92,7 @@ export function normalizeSignals(value: unknown, duration: number): Signal[] {
 
     if (kind === 'clock') {
       signal.clockArrows = normalizeClockArrows(candidate.clockArrows);
+      signal.clockLevels = normalizeClockLevels(candidate.clockLevels);
     } else if (kind === 'data') {
       if (Array.isArray(candidate.labels)) {
         signal.labels = candidate.labels.map((label) => (typeof label === 'string' ? label : ''));
@@ -102,6 +103,7 @@ export function normalizeSignals(value: unknown, duration: number): Signal[] {
       signal.cellGroups = normalizeCellGroups(candidate.cellGroups);
     } else {
       signal.transitions = normalizeBitTransitions(candidate.transitions, duration);
+      signal.bitEdgeStyle = candidate.bitEdgeStyle === 'vertical' ? 'vertical' : 'slanted';
     }
 
     return [signal];

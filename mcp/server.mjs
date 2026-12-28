@@ -57,6 +57,8 @@ export const TOOLS = [
               delay: { type: 'number', description: 'Initial phase delay.' },
               color: { type: 'string', description: 'Color name (blue/green/red/purple/yellow/white) or #rrggbb hex.' },
               clockArrows: { type: 'object', description: 'Map of edge key (r0, f0, r1...) to "up" or "down".' },
+              clockLevels: { type: 'object', additionalProperties: { enum: [0, 1] }, description: 'Optional half-cycle overrides. r0:0 suppresses high pulse 0; f1:1 bridges low pulse 1.' },
+              bitEdgeStyle: { type: 'string', enum: ['vertical', 'slanted'], description: 'BIT edge style. New signals default to vertical.' },
               transitions: {
                 type: 'array',
                 description: 'For kind="bit": sorted [{ time, level: "0"|"1"|"X"|"Z" }].',
@@ -155,6 +157,16 @@ export const TOOLS = [
         snap: { type: 'number' },
         unit: { type: 'string', enum: ['ps', 'ns', 'us', 'ms', 'UI', 'cyc'] },
         addSignals: { type: 'array', items: { type: 'object' } },
+        signalEdits: {
+          type: 'array',
+          description: 'Apply in sequence. BIT: bitEdgeStyle. CLK: left/right merge same-level neighbors around at, split there, hold low/high or restore original slots intersecting [at,until), or reset whole clock.',
+          items: { type: 'object', required: ['signal'], properties: {
+            signal: { type: 'string', description: 'Signal name or ID.' },
+            bitEdgeStyle: { enum: ['vertical', 'slanted'] },
+            action: { enum: ['left', 'right', 'split', 'low', 'high', 'restore', 'reset'] },
+            at: { type: 'number' }, until: { type: 'number' },
+          } },
+        },
         removeSignals: { type: 'array', items: { type: 'string' }, description: 'Signal names or IDs to remove.' },
         addAnnotations: { type: 'array', items: { type: 'object' } },
         addGaps: { type: 'array', items: { type: 'object' } },

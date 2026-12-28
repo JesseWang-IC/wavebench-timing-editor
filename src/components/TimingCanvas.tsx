@@ -3,14 +3,17 @@ import {
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
-  type WheelEvent as ReactWheelEvent,
+  type MouseEvent as ReactMouseEvent,
 } from 'react';
 import {
   buildCausalArcPath,
   formatAnnotationText,
   snapToNearestEdgeOrGrid,
+  visibleAnnotations,
 } from '../model/annotations.ts';
-import { buildClockArrowPath, buildClockEdges } from '../model/clock-edges.ts';
+import { buildClockArrowPath, buildClockEdges, clockRangeBetween, clockRuns, type ClockEdit } from '../model/clock-edges.ts';
+import { viewLabel, zoomAt, type ViewAction } from '../model/time-view.ts';
+import ClockPopover, { type ClockTarget } from './ClockPopover.tsx';
 import { getDataCellFill } from '../model/data-cells.ts';
 import {
   BASE_HEADER_HEIGHT,
@@ -56,7 +59,11 @@ type Props = {
   spacePressed: boolean;
   onSelect: (selection: SelectionState) => void;
   onHoverTime: (time: number | null) => void;
-  onViewportChange: (start: number, end: number) => void;
+  onViewportChange: (start: number, end: number, action?: ViewAction) => void;
+  onZoomTool: () => void;
+  onBackView: () => void;
+  canBackView: boolean;
+  onClockEdit: (id: string, action: ClockEdit, at: number, until?: number) => void;
   onArtboardZoomChange: (zoom: number) => void;
   onBeginDragHistory: () => void;
   onCommitDragHistory: () => void;
@@ -81,6 +88,8 @@ type Props = {
 const VIEWBOX_WIDTH = 960;
 const PLOT_WIDTH = VIEWBOX_WIDTH - LABEL_WIDTH - RIGHT_PAD;
 
+type Brush = { pointer: number; origin: number; start: number; end: number; signalId?: string };
+
 type ActiveDrag =
   | {
       kind: 'signal';
@@ -88,6 +97,7 @@ type ActiveDrag =
       signalId: string;
       mode: 'shift' | 'delay' | 'high' | 'period';
       startTime: number;
+      pendingX?: number;
       original: Signal;
     }
   | {
@@ -151,6 +161,10 @@ export default function TimingCanvas({
   onSelect,
   onHoverTime,
   onViewportChange,
+  onZoomTool,
+  onBackView,
+  canBackView,
+  onClockEdit,
   onArtboardZoomChange,
   onBeginDragHistory,
   onCommitDragHistory,
@@ -177,6 +191,8 @@ export default function TimingCanvas({
   const dragRef = useRef<ActiveDrag | null>(null);
   const pendingCellDragRef = useRef<PendingCellDrag | null>(null);
   const [isPanning, setIsPanning] = useState(false);
+  const [brush, setBrush] = useState<Brush | null>(null);
+  const [clockTarget, setClockTarget] = useState<ClockTarget | null>(null);
   const [cursorDraft, setCursorDraft] = useState<{ id: string; time: number } | null>(null);
   const [pendingAnchor, setPendingAnchor] = useState<PendingAnnotationAnchor | null>(null);
   const [hoverAnchor, setHoverAnchor] = useState<{ signalId: string; time: number; y: number } | null>(null);
@@ -226,54 +242,69 @@ export default function TimingCanvas({
     return Number(Math.min(doc.duration, Math.max(0, snapped)).toFixed(9));
   };
 
-  const handleWheel = (event: ReactWheelEvent<HTMLDivElement>) => {
-    // Ctrl + Wheel: zoom entire Artboard proportionally (lossless vector scale!)
+  const handleTimeZoom = (factor: number, pivot = (viewStart + viewEnd) / 2, action: ViewAction = 'zoom') => {
+    const [start, end] = zoomAt(doc.duration, [viewStart, viewEnd], pivot, factor);
+    onViewportChange(start, end, action);
+  };
+
+  const wheelHandlerRef = useRef<(event: WheelEvent) => void>(() => {});
+  wheelHandlerRef.current = (event: WheelEvent) => {
+    if (!(event.ctrlKey || event.metaKey || event.altKey)) return;
+    event.preventDefault();
+    if (brush || dragRef.current || event.deltaY === 0) return;
+    setClockTarget(null);
     if (event.ctrlKey || event.metaKey) {
-      event.preventDefault();
       const step = event.deltaY < 0 ? 0.15 : -0.15;
-      const nextZoom = Number(Math.min(2.5, Math.max(0.6, artboardZoom + step)).toFixed(2));
-      onArtboardZoomChange(nextZoom);
-      return;
-    }
-    // Alt + Wheel: zoom horizontal time-axis window [viewStart, viewEnd]
-    if (event.altKey) {
-      event.preventDefault();
-      const factor = event.deltaY < 0 ? 0.8 : 1.25;
-      const pivot = clientXToTime(event.clientX, false);
-      const clampedPivot = Math.min(viewEnd, Math.max(viewStart, pivot));
-      const minSpan = Math.max(doc.snap * 4, doc.duration * 0.02);
-      const nextSpan = Math.min(doc.duration, Math.max(minSpan, span * factor));
-      const ratio = (clampedPivot - viewStart) / span;
-      let nextStart = clampedPivot - ratio * nextSpan;
-      let nextEnd = nextStart + nextSpan;
-      if (nextStart < 0) {
-        nextStart = 0;
-        nextEnd = nextSpan;
-      }
-      if (nextEnd > doc.duration) {
-        nextEnd = doc.duration;
-        nextStart = Math.max(0, doc.duration - nextSpan);
-      }
-      onViewportChange(Number(nextStart.toFixed(9)), Number(nextEnd.toFixed(9)));
+      onArtboardZoomChange(Number(Math.min(2.5, Math.max(0.6, artboardZoom + step)).toFixed(2)));
+    } else {
+      handleTimeZoom(event.deltaY < 0 ? 0.8 : 1.25, clientXToTime(event.clientX, false), 'wheel');
     }
   };
 
-  const handleTimeZoom = (factor: number) => {
-    const center = (viewStart + viewEnd) / 2;
-    const minSpan = Math.max(doc.snap * 4, doc.duration * 0.02);
-    const nextSpan = Math.min(doc.duration, Math.max(minSpan, span * factor));
-    let nextStart = center - nextSpan / 2;
-    let nextEnd = center + nextSpan / 2;
-    if (nextStart < 0) {
-      nextStart = 0;
-      nextEnd = nextSpan;
-    }
-    if (nextEnd > doc.duration) {
-      nextEnd = doc.duration;
-      nextStart = Math.max(0, doc.duration - nextSpan);
-    }
-    onViewportChange(Number(nextStart.toFixed(9)), Number(nextEnd.toFixed(9)));
-  };
+  // A passive wheel handler lets the browser zoom the entire page as well.
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const wheel = (event: WheelEvent) => wheelHandlerRef.current(event);
+    vp.addEventListener('wheel', wheel, { passive: false });
+    return () => vp.removeEventListener('wheel', wheel);
+  }, []);
+
+  useEffect(() => {
+    const cancel = () => {
+      setBrush(null);
+      setClockTarget(null);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') cancel();
+    };
+    window.addEventListener('keydown', escape);
+    window.addEventListener('blur', cancel);
+    return () => {
+      window.removeEventListener('keydown', escape);
+      window.removeEventListener('blur', cancel);
+    };
+  }, []);
+
+  useEffect(() => {
+    setBrush(null);
+    setClockTarget(null);
+  }, [tool, doc.duration, viewStart, viewEnd]);
+
+  const clockSignal = clockTarget
+    ? visibleSignals.find(s => s.id === clockTarget.id && s.kind === 'clock' && !s.locked) : null;
+  const runs = clockSignal ? clockRuns(clockSignal, doc.duration) : [];
+  const runIndex = clockTarget ? runs.findIndex(r => clockTarget.at >= r.start && clockTarget.at < r.end) : -1;
+  const clockSelection = clockTarget?.batch ?? runs[runIndex];
+  const brushClock = brush?.signalId ? visibleSignals.find(s => s.id === brush.signalId) : null;
+  const selectedRange = brush
+    ? brushClock ? clockRangeBetween(brushClock, doc.duration, brush.start, brush.end)
+      : { start: Math.min(brush.start, brush.end), end: Math.max(brush.start, brush.end) }
+    : clockSelection;
+  const highlightId = brush?.signalId ?? clockSignal?.id;
+  const highlightY = highlightId ? headerHeight + (rowIndexMap.get(highlightId) ?? 0) * ROW_HEIGHT : headerHeight - 6;
+  const highlightHeight = highlightId ? ROW_HEIGHT : svgHeight - highlightY - BOTTOM_PAD;
+  const clampTime = (x: number) => Math.max(viewStart, Math.min(viewEnd, clientXToTime(x)));
 
   const startPan = (event: ReactPointerEvent<SVGSVGElement>) => {
     event.preventDefault();
@@ -292,11 +323,60 @@ export default function TimingCanvas({
     svgRef.current?.setPointerCapture(event.pointerId);
   };
 
-  const handleSvgPointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
+  const clockAt = (event: ReactMouseEvent<SVGSVGElement>) => {
+    const { svgX, svgY } = clientToSvg(event.clientX, event.clientY);
+    if (svgX < LABEL_WIDTH || svgX >= LABEL_WIDTH + PLOT_WIDTH) return null;
+    const signal = visibleSignals[Math.floor((svgY - headerHeight) / ROW_HEIGHT)];
+    return signal?.kind === 'clock' && !signal.locked ? signal : null;
+  };
+
+  const beginBrush = (event: ReactPointerEvent<SVGSVGElement>) => {
     if (event.button === 1 || (event.button === 0 && spacePressed)) {
+      event.stopPropagation();
       startPan(event);
       return;
     }
+    if (event.button !== 0 || dragRef.current || brush || !event.isPrimary) return;
+    const clock = tool === 'select' && event.shiftKey ? clockAt(event) : null;
+    if (!clock && tool !== 'zoom') return;
+    event.stopPropagation();
+    event.preventDefault();
+    const start = clampTime(event.clientX);
+    setClockTarget(null);
+    setBrush({ pointer: event.pointerId, origin: event.clientX, start, end: start, signalId: clock?.id });
+    svgRef.current?.setPointerCapture(event.pointerId);
+  };
+
+  const finishBrush = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (!brush || brush.pointer !== event.pointerId) return;
+    event.stopPropagation();
+    setBrush(null);
+    if (Math.abs(event.clientX - brush.origin) < 4) return;
+    const end = clampTime(event.clientX);
+    if (Math.abs(end - brush.start) < 1e-9) return;
+    if (brush.signalId) {
+      if (!brushClock || brushClock.locked) return;
+      const batch = clockRangeBetween(brushClock, doc.duration, brush.start, end);
+      if (!batch) return;
+      onSelect({ type: 'signal', signalId: brushClock.id });
+      setClockTarget({ id: brushClock.id, at: batch.start, x: event.clientX, y: event.clientY, batch });
+    } else {
+      onViewportChange(brush.start, end);
+      onExitTool();
+    }
+  };
+
+  const openClock = (event: ReactMouseEvent<SVGSVGElement>) => {
+    if (tool !== 'select' || spacePressed || event.shiftKey || event.button !== 0) return;
+    const clock = clockAt(event);
+    if (!clock) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onSelect({ type: 'signal', signalId: clock.id });
+    setClockTarget({ id: clock.id, at: clampTime(event.clientX), x: event.clientX, y: event.clientY });
+  };
+
+  const handleSvgPointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
     if (event.button !== 0) return;
 
     if (tool === 'cursor') {
@@ -377,6 +457,7 @@ export default function TimingCanvas({
       signalId: signal.id,
       mode,
       startTime: clientXToTime(event.clientX),
+      pendingX: signal.kind === 'clock' && mode === 'shift' ? event.clientX : undefined,
       original: { ...signal },
     };
     svgRef.current?.setPointerCapture(event.pointerId);
@@ -450,8 +531,12 @@ export default function TimingCanvas({
   };
 
   const handleSvgPointerMove = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (brush?.pointer === event.pointerId) {
+      setBrush({ ...brush, end: clampTime(event.clientX) });
+      return;
+    }
     const rawTime = clientXToTime(event.clientX);
-    onHoverTime(Number(rawTime.toFixed(4)));
+    onHoverTime(Number(rawTime.toFixed(9)));
 
     if ((tool === 'annotate-dim' || tool === 'annotate-causal') && !dragRef.current) {
       const { svgY } = clientToSvg(event.clientX, event.clientY);
@@ -489,7 +574,7 @@ export default function TimingCanvas({
       if (vp && (vp.scrollWidth > vp.clientWidth + 2 || vp.scrollHeight > vp.clientHeight + 2)) {
         vp.scrollLeft = drag.origScrollLeft - (event.clientX - drag.startClientX);
         vp.scrollTop = drag.origScrollTop - (event.clientY - drag.startClientY);
-        return;
+        if (vp.scrollWidth > vp.clientWidth + 2) return;
       }
       const svg = svgRef.current;
       if (!svg) return;
@@ -500,7 +585,7 @@ export default function TimingCanvas({
       let nextStart = drag.origStart - dt;
       if (nextStart < 0) nextStart = 0;
       if (nextStart + origSpan > doc.duration) nextStart = Math.max(0, doc.duration - origSpan);
-      onViewportChange(Number(nextStart.toFixed(9)), Number((nextStart + origSpan).toFixed(9)));
+      onViewportChange(nextStart, nextStart + origSpan, 'pan');
       return;
     }
 
@@ -528,6 +613,11 @@ export default function TimingCanvas({
     }
 
     if (drag.kind === 'signal') {
+      // Do not quantize the phase on a slightly shaky double click.
+      if (drag.pendingX !== undefined) {
+        if (Math.abs(event.clientX - drag.pendingX) < 4) return;
+        drag.pendingX = undefined;
+      }
       // Fixed v0.4 asymmetric shift bug: compute raw delta first, THEN snap!
       if (drag.mode === 'shift') {
         const delta = rawTime - drag.startTime;
@@ -571,7 +661,7 @@ export default function TimingCanvas({
     const targetCenter = ratio * doc.duration;
     const half = span / 2;
     let nextStart = Math.max(0, Math.min(doc.duration - span, targetCenter - half));
-    onViewportChange(Number(nextStart.toFixed(9)), Number((nextStart + span).toFixed(9)));
+    onViewportChange(nextStart, nextStart + span, 'pan');
   };
 
   const isArrowTool = tool === 'arrow-up' || tool === 'arrow-down' || tool === 'arrow-erase';
@@ -579,7 +669,9 @@ export default function TimingCanvas({
     tool === 'arrow-up' ? 'up' : tool === 'arrow-down' ? 'down' : 'erase';
 
   const modeBannerText =
-    tool === 'bit'
+    tool === 'zoom'
+      ? '框选放大：按住左键横拖，松开后放大所选时间段。Shift + Z 返回上个范围，F 全程，Esc 取消。'
+    : tool === 'bit'
       ? '画位模式：点击任意 BIT 信号插入跳变沿；双击已有段翻转 0/1。按 Esc 返回选择。'
       : isArrowTool
         ? `时钟沿标注（${tool === 'arrow-up' ? '↑ 上箭头' : tool === 'arrow-down' ? '↓ 下箭头' : '移除'}）：点击任意时钟边沿即可标注。按 Esc 返回。`
@@ -606,20 +698,20 @@ export default function TimingCanvas({
         : 'tool-select';
 
   const thumbLeftPct = (viewStart / doc.duration) * 100;
-  const thumbWidthPct = Math.max(4, (span / doc.duration) * 100);
+  const thumbWidthPct = (span / doc.duration) * 100;
 
   return (
     <>
       {modeBannerText && (
-        <div className="wb-mode-banner" role="status">
-          <span>{modeBannerText}</span>
+        <div className={`wb-mode-banner ${tool === 'zoom' ? 'wb-zoom-banner' : ''}`} role="status">
+            <span>{modeBannerText}</span>
           <button type="button" className="wb-btn wb-btn-bordered" style={{ height: 21, padding: '0 7px' }} onClick={onExitTool}>
             完成 · Esc
           </button>
         </div>
       )}
 
-      <div ref={viewportRef} className={`wb-canvas-viewport ${showGrid ? '' : 'no-desk-grid'}`} onWheel={handleWheel}>
+      <div ref={viewportRef} className={`wb-canvas-viewport ${showGrid ? '' : 'no-desk-grid'}`} onScroll={() => setClockTarget(null)}>
         <div
           className="wb-artboard"
           style={{
@@ -640,7 +732,7 @@ export default function TimingCanvas({
               }}
             />
             <span className="wb-artboard-meta">
-              <span>{formatTime(viewStart)}–{formatTime(viewEnd)} {uLabel} · {visibleSignals.length} 信号 · 缩放 {Math.round(artboardZoom * 100)}%</span>
+              <span>{viewLabel(viewStart, span)}–{viewLabel(viewEnd, span)} {uLabel} · {visibleSignals.length} 信号 · 缩放 {Math.round(artboardZoom * 100)}%</span>
             </span>
           </div>
           <svg
@@ -649,7 +741,12 @@ export default function TimingCanvas({
             viewBox={`0 0 ${VIEWBOX_WIDTH} ${svgHeight}`}
             role="img"
             aria-label="WaveBench 数字时序图画布"
+            onPointerDownCapture={beginBrush}
+            onDoubleClickCapture={openClock}
             onPointerDown={handleSvgPointerDown}
+            onPointerUpCapture={finishBrush}
+            onPointerCancelCapture={() => setBrush(null)}
+            onLostPointerCapture={() => setBrush(null)}
             onPointerMove={handleSvgPointerMove}
             onPointerUp={endDrag}
             onPointerCancel={endDrag}
@@ -681,7 +778,7 @@ export default function TimingCanvas({
                 )}
                 <line x1={x} y1={headerHeight - 12} x2={x} y2={headerHeight - 8} className="wb-axis-line" />
                 <text x={x} y={15} textAnchor="middle" className="wb-tick-text">
-                  {formatTime(tick)}
+                  {viewLabel(tick, span)}
                 </text>
               </g>
             );
@@ -700,8 +797,8 @@ export default function TimingCanvas({
               (selection?.type === 'signal' || selection?.type === 'cell' || selection?.type === 'bit-segment')
               && selection.signalId === signal.id;
             const clockEdges = signal.kind === 'clock' ? buildClockEdges(signal, doc.duration) : [];
-            const dataSegments = signal.kind === 'data' ? buildDataSegments(signal, doc.duration, rowTop, toX) : [];
-            const bitGeom = signal.kind === 'bit' ? buildBitGeometry(signal, doc.duration, rowTop, toX) : null;
+            const dataSegments = signal.kind === 'data' ? buildDataSegments(signal, doc.duration, rowTop, toX, viewStart, viewEnd) : [];
+            const bitGeom = signal.kind === 'bit' ? buildBitGeometry(signal, doc.duration, rowTop, toX, viewStart, viewEnd) : null;
 
             const firstRiseX = toX(signal.delay);
             const firstFallX = toX(signal.delay + signal.high);
@@ -723,7 +820,7 @@ export default function TimingCanvas({
                   {/* CLOCK WAVE */}
                   {signal.kind === 'clock' && (
                     <>
-                      <path d={buildClockWavePath(clockEdges, doc.duration, rowTop, toX)} className="wb-clock-path" />
+                      <path d={buildClockWavePath(clockEdges, doc.duration, rowTop, toX, viewStart, viewEnd)} className="wb-clock-path" />
                       {clockEdges.map((edge, eIdx) => {
                         const ex = toX(edge.time);
                         if (ex < LABEL_WIDTH - 14 || ex > LABEL_WIDTH + PLOT_WIDTH + 14) return null;
@@ -808,7 +905,7 @@ export default function TimingCanvas({
                             }
                           }}
                           onDoubleClick={(ev) => {
-                            if (signal.locked) return;
+                            if (signal.locked || (tool !== 'select' && tool !== 'bit') || spacePressed) return;
                             ev.preventDefault();
                             ev.stopPropagation();
                             onBitSegmentToggle(signal.id, seg.index);
@@ -867,7 +964,7 @@ export default function TimingCanvas({
                               className={`wb-cell-hit ${cellSelected ? 'is-selected' : ''}`}
                               onPointerDown={(ev) => beginCellPointerDown(ev, signal, seg.segmentIndex)}
                               onDoubleClick={(ev) => {
-                                if (tool !== 'select') return;
+                                if (signal.locked || tool !== 'select' || spacePressed) return;
                                 ev.preventDefault();
                                 ev.stopPropagation();
                                 pendingCellDragRef.current = null;
@@ -1095,7 +1192,7 @@ export default function TimingCanvas({
 
           {/* INTER-EDGE TIMING ANNOTATIONS (P2!) */}
           <g clipPath="url(#wb-live-plot-clip)">
-            {doc.annotations.map((ann) => {
+            {visibleAnnotations(doc.annotations, visibleSignals, doc.duration).map((ann) => {
               const r1 = rowIndexMap.get(ann.fromSignalId);
               const r2 = rowIndexMap.get(ann.toSignalId);
               if (r1 === undefined || r2 === undefined) return null;
@@ -1216,6 +1313,25 @@ export default function TimingCanvas({
               );
             })()}
           </g>
+          {selectedRange && selectedRange.end > selectedRange.start && (() => {
+            const left = Math.max(LABEL_WIDTH, toX(selectedRange.start));
+            const right = Math.min(LABEL_WIDTH + PLOT_WIDTH, toX(selectedRange.end));
+            const width = selectedRange.end - selectedRange.start;
+            const label = `${viewLabel(selectedRange.start, width)} – ${viewLabel(selectedRange.end, width)} ${uLabel}  ·  Δt ${viewLabel(width, width)} ${uLabel}`;
+            const box = Math.min(PLOT_WIDTH, Math.max(146, label.length * 6.8 + 20));
+            const cx = Math.max(LABEL_WIDTH + box / 2, Math.min(LABEL_WIDTH + PLOT_WIDTH - box / 2, (left + right) / 2));
+            if (right <= left) return null;
+            return (
+              <g className="wb-time-selection" pointerEvents="none">
+                <rect x={left} y={highlightY} width={right - left} height={highlightHeight}
+                  fill="currentColor" fillOpacity=".13" stroke="currentColor" strokeWidth="1" />
+                {brush && <>
+                  <rect x={cx - box / 2} y={highlightY - 22} width={box} height={20} rx={4} fill="currentColor" />
+                  <text x={cx} y={highlightY - 8} textAnchor="middle" fill="var(--bg-panel)" fontSize={11} fontWeight={600}>{label}</text>
+                </>}
+              </g>
+            );
+          })()}
           </svg>
         </div>
 
@@ -1236,13 +1352,25 @@ export default function TimingCanvas({
       </div>
 
       {/* Pan / Time-Axis Zoom Navigation Rail */}
+      {clockTarget && clockSignal && clockSelection && (
+        <ClockPopover target={clockTarget} signal={clockSignal} range={clockSelection}
+          runs={runs} index={runIndex} unit={uLabel} onClose={() => setClockTarget(null)}
+          onEdit={(action) => {
+            onClockEdit(clockSignal.id, action, clockTarget.at, clockTarget.batch?.end);
+            if (action !== 'left' && action !== 'right') setClockTarget(null);
+          }}
+        />
+      )}
       <div className="wb-pan-rail" aria-label="时间轴缩放与平移条">
         <div className="wb-pan-zoom-group" title="时间轴局部缩放（Alt+滚轮）">
+          <button type="button" className="wb-pan-zoom-btn" aria-pressed={tool === 'zoom'}
+            title="按 Z 后左键横拖，松开即放大" onClick={onZoomTool}>框选放大 Z</button>
+          <button type="button" className="wb-pan-zoom-btn" disabled={!canBackView}
+            title="上个范围 (Shift + Z)" onClick={onBackView}>↶ 上个范围</button>
           <button type="button" className="wb-pan-zoom-btn" onClick={() => handleTimeZoom(1.333)}>时间 −</button>
           <button type="button" className="wb-pan-zoom-btn" onClick={() => handleTimeZoom(0.75)}>时间 ＋</button>
-          {span < doc.duration - 1e-6 && (
-            <button type="button" className="wb-pan-zoom-btn" onClick={() => onViewportChange(0, doc.duration)}>全程</button>
-          )}
+          <button type="button" className="wb-pan-zoom-btn" title="显示全程 (F)"
+            onClick={() => { onViewportChange(0, doc.duration); onExitTool(); }}>全程 F</button>
         </div>
         <span className="wb-pan-label">0 {uLabel}</span>
         <div ref={panTrackRef} className="wb-pan-track" onPointerDown={handlePanTrackPointerDown}>
@@ -1252,7 +1380,7 @@ export default function TimingCanvas({
           />
         </div>
         <span className="wb-pan-label">
-          [{formatTime(viewStart)} – {formatTime(viewEnd)}] / {formatTime(doc.duration)} {uLabel}
+          [{viewLabel(viewStart, span)} – {viewLabel(viewEnd, span)}] / {formatTime(doc.duration)} {uLabel}
         </span>
       </div>
     </>

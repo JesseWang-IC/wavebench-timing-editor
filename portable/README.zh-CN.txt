@@ -1,4 +1,4 @@
-WaveBench 时序与位域图编辑器 — Windows 独立本地版 v0.7.2
+WaveBench 时序与位域图编辑器 — Windows 独立本地版 v0.8.0
 ========================================================
 
 一、如何打开
@@ -16,20 +16,18 @@ WaveBench 时序与位域图编辑器 — Windows 独立本地版 v0.7.2
 - 直接删除解压目录即可卸载，不会删除浏览器中已保存的数据。
 
 三、AI 大模型免安装接入（MCP Server，无需下载源码 / 无需安装 Node.js）
-1. 完整解压本 ZIP 后，双击“生成MCP配置.cmd”。
-2. 程序会自动复用本目录自带的 runtime/node.exe 和 mcp/wavebench-mcp.mjs，生成 wavebench-mcp-config.json 并自动复制到剪贴板。
-3. 把剪贴板中的 JSON 粘贴到 Antigravity / Cursor / Claude Code / Windsurf 的 MCP 配置文件即可直接让 AI 画时序图和寄存器位域图。
-4. 完整用法与 IC 提示词模板见同目录《AI大模型接入说明.md》。
+1. 标准便携版：双击“生成MCP配置.cmd”，自动生成本机 wavebench-mcp-config.json 并复制到剪贴板，粘贴进 Antigravity / Cursor / Claude Code / Windsurf 即可。
+2. 服务器离线版（如含 01-Setup-MCP.cmd）：双击自检后按同目录《00-请先阅读.txt》合并配置。
+3. 完整用法与 IC 提示词模板见同目录《AI大模型接入说明.md》。
 
-四、v0.7.2 主要功能
-- AI 大模型开箱直连（MCP Server）：内置单文件零依赖 `mcp/wavebench-mcp.mjs` 与“生成MCP配置.cmd”，也支持外部用户直接 `npx -y github:JesseWang-IC/wavebench-timing-editor` 免源码调用。
+四、v0.8.0 新增与主要功能
+- 快捷框选局部放大：按 Z 后左键横拖放大，支持连续多级深度放大、实时 Δt 提示、Shift+Z 逐级回退、F 恢复全程、Esc 取消；放大后 BUS 标签自动在可见区域居中。
+- BIT 跳变沿样式自定义：每行 BIT 信号可独立切换“直沿 / 斜沿”（新建默认直沿，导入旧版 JSON 自动保留斜沿），不改变实际跳变时刻。
+- CLK 时钟自由编辑（门控/间歇时钟）：双击水平段可向左/向右/连续合并或拆分；按住 Shift 横拖可批量保持高电平、低电平或恢复局部周期；合并后保持后续相位不变，隐藏的箭头与标注在拆分后自动恢复。
 - 多标签工作台：同时支持「时序波形图」与「寄存器 / 指令位域图（Bitfield）」两种画布。
-- WaveDrom 经典视觉风格：居中图纸画板、柔色数据格、微斜单比特跳变沿、细腻矢量下标。
-- 时序波形编辑：周期时钟（CLK）、单比特控制信号（BIT，0/1/X/Z 自由跳变）、数据总线（BUS，Data/X/Z + 合并拆分）。
 - 专业标注与测量：时钟沿箭头、边沿间时序约束标注（t_su / t_h）、因果弧线箭头（t_co）、双波浪省略断层（//）、多光标与 Δt / 频率换算。
-- 位域图编辑：8/16/32/64-bit 位宽、多行 Lanes、MSB/LSB 方向、自动位号、Reserved 斜线阴影、读写属性/复位值与多行注释。
-- 视口与导出：支持画板无损整体缩放（Ctrl+滚轮）、局部时间轴缩放（Alt+滚轮）、浅色/暗色切换、60 步撤销重做，以及一键导出矢量 SVG、2x–4x 高清 PNG 与复制到剪贴板。
-- 兼容导入 WaveBench v0.4 / v0.5 导出的 JSON 文件。
+- 视口与导出：画板整体无损缩放（Ctrl+滚轮）、局部时间轴缩放（Alt+滚轮）、浅色/暗色切换、60 步撤销重做，以及一键导出矢量 SVG、2x–4x 高清 PNG 与复制到剪贴板。
+- 兼容导入 WaveBench v0.4–v0.7 导出的 JSON 文件。
 
 源代码：https://github.com/JesseWang-IC/wavebench-timing-editor
 许可证：GNU AGPL-3.0-only

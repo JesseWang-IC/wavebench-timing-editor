@@ -280,7 +280,7 @@ export default function TopToolbar({
           >
             {theme === 'light' ? <MoonIcon size={13} /> : <SunIcon size={13} />}
           </button>
-          <span className="wb-count" style={{ paddingLeft: 4 }}>v0.7.2</span>
+          <span className="wb-count" style={{ paddingLeft: 4 }}>v0.8.0</span>
         </div>
       </div>
 

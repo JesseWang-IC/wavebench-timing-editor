@@ -219,8 +219,18 @@ function buildBitfieldExportSvg(doc, options) {
 }
 
 // src/model/clock-edges.ts
-function isClockEdgeKey(key) {
+function isSlotKey(key) {
   return /^[rf](0|[1-9]\d{0,3})$/.test(key) ? Number(key.slice(1)) < 2e3 : !1;
+}
+function isClockEdgeKey(key) {
+  return key === "pre" || isSlotKey(key.startsWith("!") ? key.slice(1) : key);
+}
+function normalizeClockLevels(value) {
+  if (!value || typeof value != "object" || Array.isArray(value)) return;
+  let levels = {};
+  for (let [key, level] of Object.entries(value))
+    (key === "pre" || isSlotKey(key)) && (level === 0 || level === 1) && level !== (key.startsWith("r") ? 1 : 0) && (levels[key] = level);
+  return Object.keys(levels).length ? levels : void 0;
 }
 function normalizeClockArrows(value) {
   if (!value || typeof value != "object" || Array.isArray(value)) return;
@@ -234,7 +244,7 @@ function clampClockHigh(high, period) {
   let minHigh = Math.min(period * 0.05, 1e-4), maxHigh = period * 0.9999, safeHigh = Number.isFinite(high) && high > 0 ? high : period / 2;
   return Math.min(maxHigh, Math.max(minHigh, safeHigh));
 }
-function buildClockEdges(signal, duration) {
+function periodicEdges(signal, duration) {
   if (![signal.delay, signal.period, signal.high, duration].every(Number.isFinite) || signal.period <= 0 || signal.high <= 0 || signal.delay < 0 || duration <= 0)
     return [];
   let effectiveHigh = Math.min(signal.high, signal.period * 0.999999), transitions = [];
@@ -247,9 +257,58 @@ function buildClockEdges(signal, duration) {
       fTime > rTime + 1e-9 && transitions.push({ key: `f${cycle}`, cycle, time: fTime, level: 0 });
     }
   }
-  transitions.sort((a, b) => a.time - b.time);
+  return transitions;
+}
+function buildClockEdges(signal, duration) {
+  let transitions = periodicEdges(signal, duration), overrides = signal.clockLevels;
+  if (overrides) {
+    signal.delay > 0 && overrides.pre === 1 && duration > 0 && transitions.unshift({ key: "pre", time: 0, cycle: -1, level: 1 });
+    for (let edge of transitions) {
+      let override = overrides[edge.key];
+      override !== void 0 && override !== edge.level && (edge.level = override, edge.key = "!" + edge.key);
+    }
+  }
   let level = 0;
   return transitions.filter((edge) => edge.level === level ? !1 : (level = edge.level, !0));
+}
+function clockSlots(signal, duration) {
+  let edges = periodicEdges(signal, duration);
+  signal.delay > 0 && edges.unshift({ key: "pre", time: 0, cycle: -1, level: 0 });
+  let slots = [];
+  for (let [i, edge] of edges.entries()) {
+    let end = edges[i + 1]?.time ?? duration;
+    end <= edge.time || slots.push({
+      key: edge.key,
+      start: edge.time,
+      end,
+      original: edge.level,
+      level: signal.clockLevels?.[edge.key] ?? edge.level
+    });
+  }
+  return slots;
+}
+function clockRuns(signal, duration) {
+  let runs = [];
+  for (let slot of clockSlots(signal, duration)) {
+    let prev = runs[runs.length - 1];
+    prev && prev.level === slot.level ? (prev.end = slot.end, prev.modified ||= slot.original !== slot.level) : runs.push({ start: slot.start, end: slot.end, level: slot.level, modified: slot.original !== slot.level });
+  }
+  return runs;
+}
+function editClock(signal, duration, edit, at, until = at) {
+  if (edit === "reset") return;
+  let start = Math.min(at, until), end = Math.max(at, until), value = edit === "high" ? 1 : edit === "low" ? 0 : void 0;
+  if (edit === "left" || edit === "right" || edit === "split") {
+    let runs = clockRuns(signal, duration), index = runs.findIndex((run2) => run2.start <= at && at < run2.end), run = runs[index];
+    if (!run) return signal.clockLevels;
+    let other = runs[index + (edit === "left" ? -2 : edit === "right" ? 2 : 0)];
+    if (!other) return signal.clockLevels;
+    start = Math.min(run.start, other.start), end = Math.max(run.end, other.end), edit !== "split" && (value = run.level);
+  }
+  let next = { ...signal.clockLevels };
+  for (let slot of clockSlots(signal, duration))
+    slot.end <= start + 1e-9 || slot.start >= end - 1e-9 || (value === void 0 || value === slot.original ? delete next[slot.key] : next[slot.key] = value);
+  return normalizeClockLevels(next);
 }
 function buildClockArrowPath(direction) {
   return direction === "up" ? "M -3.2 11.5 L 0 2.5 L 3.2 11.5 C 1 10.4 -1 10.4 -3.2 11.5 Z" : "M -3.2 8.5 L 0 17.5 L 3.2 8.5 C 1 9.6 -1 9.6 -3.2 8.5 Z";
@@ -419,6 +478,7 @@ function createSerdesTemplate() {
         id: "en",
         name: "TX_EN",
         kind: "bit",
+        bitEdgeStyle: "vertical",
         period: 8,
         high: 4,
         delay: 0,
@@ -546,6 +606,7 @@ function createSpiTemplate() {
         id: "cs_n",
         name: "CS_N",
         kind: "bit",
+        bitEdgeStyle: "vertical",
         period: 10,
         high: 5,
         delay: 0,
@@ -647,6 +708,7 @@ function createAxiTemplate() {
         id: "aresetn",
         name: "ARESETn",
         kind: "bit",
+        bitEdgeStyle: "vertical",
         period: 4,
         high: 2,
         delay: 0,
@@ -660,6 +722,7 @@ function createAxiTemplate() {
         id: "awvalid",
         name: "AWVALID",
         kind: "bit",
+        bitEdgeStyle: "vertical",
         period: 4,
         high: 2,
         delay: 0,
@@ -674,6 +737,7 @@ function createAxiTemplate() {
         id: "awready",
         name: "AWREADY",
         kind: "bit",
+        bitEdgeStyle: "vertical",
         period: 4,
         high: 2,
         delay: 0,
@@ -758,6 +822,7 @@ function createBlankTemplate() {
         id: "en",
         name: "EN",
         kind: "bit",
+        bitEdgeStyle: "vertical",
         period: 4,
         high: 2,
         delay: 0,
@@ -924,7 +989,18 @@ function layoutCursorMarkers(cursors, viewStart, viewEnd, left, width, unitText 
 }
 
 // src/model/annotations.ts
-var VALID_HEX2 = /^#[0-9a-f]{6}$/i, ANNOTATION_COLORS = [
+var VALID_HEX2 = /^#[0-9a-f]{6}$/i;
+function visibleAnnotations(annotations, signals, duration) {
+  if (!annotations.length) return annotations;
+  let hidden = /* @__PURE__ */ new Map();
+  for (let signal of signals) {
+    if (signal.kind !== "clock" || !signal.clockLevels) continue;
+    let visible = new Set(buildClockEdges(signal, duration).map((e) => e.time)), original = buildClockEdges({ ...signal, clockLevels: void 0 }, duration);
+    hidden.set(signal.id, new Set(original.map((e) => e.time).filter((t) => !visible.has(t))));
+  }
+  return annotations.filter((a) => !hidden.get(a.fromSignalId)?.has(a.fromTime) && !hidden.get(a.toSignalId)?.has(a.toTime));
+}
+var ANNOTATION_COLORS = [
   { name: "\u84DD", value: "#0f62fe" },
   { name: "\u7EA2", value: "#cc3b3b" },
   { name: "\u7EFF", value: "#2a8f4c" },
@@ -972,6 +1048,12 @@ function buildCausalArcPath(x1, y1, x2, y2, bowOffset = 0) {
   return { path, labelX, labelY, angleDeg };
 }
 
+// src/model/time-view.ts
+function viewLabel(value, span) {
+  let digits = Math.min(9, Math.max(3, 3 - Math.floor(Math.log10(span))));
+  return String(Number(value.toFixed(digits)));
+}
+
 // src/model/geometry.ts
 var ROW_HEIGHT = 56, BASE_HEADER_HEIGHT = 44, LABEL_WIDTH = 128, RIGHT_PAD = 36, BOTTOM_PAD = 24;
 function makeTimeMapper(viewStart, viewEnd, plotLeft, plotWidth) {
@@ -991,18 +1073,24 @@ function buildTicks(viewStart, viewEnd, targetTicks = 10) {
   }
   return ticks;
 }
-function buildClockWavePath(transitions, duration, rowTop, toX) {
-  let highY = rowTop + 16, lowY = rowTop + 40, level = 0, path = `M ${toX(0)} ${lowY}`;
+function buildClockWavePath(transitions, duration, rowTop, toX, viewStart = 0, viewEnd = duration) {
+  let highY = rowTop + 16, lowY = rowTop + 40, level = 0, path = "";
   for (let transition of transitions) {
+    if (transition.time < viewStart) {
+      level = transition.level;
+      continue;
+    }
+    if (transition.time > viewEnd) break;
+    path || (path = `M ${toX(viewStart)} ${level ? highY : lowY}`);
     let tx = toX(transition.time);
     path += ` H ${tx}`, transition.level !== level && (path += ` V ${transition.level ? highY : lowY}`, level = transition.level);
   }
-  return path += ` H ${toX(duration)}`, path;
+  return path || (path = `M ${toX(viewStart)} ${level ? highY : lowY}`), path += ` H ${toX(viewEnd)}`, path;
 }
-function buildDataSegments(signal, duration, rowTop, toX) {
+function buildDataSegments(signal, duration, rowTop, toX, viewStart = 0, viewEnd = duration) {
   let topY = rowTop + 16, middleY = rowTop + 28, bottomY = rowTop + 40, boundaries = buildDataBoundaries(signal, duration), cellCount = boundaries.length - 1;
-  return buildDataCellRuns(signal, cellCount).map((run) => {
-    let startTime = boundaries[run.start], endTime = boundaries[run.end], startX = toX(startTime), endX = toX(endTime), width = Math.max(0, endX - startX), cellKind = getDataCellKind(signal, run.start), shoulder = Math.min(4.8, width / 4), leftX = startTime === 0 ? startX : startX + shoulder, rightX = endTime === duration ? endX : endX - shoulder, upperStartY = startTime === 0 ? topY : middleY, lowerStartY = startTime === 0 ? bottomY : middleY, upperEndY = endTime === duration ? topY : middleY, lowerEndY = endTime === duration ? bottomY : middleY, envelopePath = cellKind === "Z" ? "" : [
+  return buildDataCellRuns(signal, cellCount).filter((run) => boundaries[run.end] > viewStart && boundaries[run.start] < viewEnd).map((run) => {
+    let startTime = boundaries[run.start], endTime = boundaries[run.end], visibleLeft = toX(Math.max(viewStart, startTime)), visibleRight = toX(Math.min(viewEnd, endTime)), startX = Math.max(visibleLeft - 10, toX(startTime)), endX = Math.min(visibleRight + 10, toX(endTime)), width = Math.max(0, endX - startX), cellKind = getDataCellKind(signal, run.start), shoulder = Math.min(4.8, width / 4), leftX = startTime === 0 ? startX : startX + shoulder, rightX = endTime === duration ? endX : endX - shoulder, upperStartY = startTime === 0 ? topY : middleY, lowerStartY = startTime === 0 ? bottomY : middleY, upperEndY = endTime === duration ? topY : middleY, lowerEndY = endTime === duration ? bottomY : middleY, envelopePath = cellKind === "Z" ? "" : [
       `M ${startX} ${upperStartY} L ${leftX} ${topY} H ${rightX} L ${endX} ${upperEndY}`,
       `M ${startX} ${lowerStartY} L ${leftX} ${bottomY} H ${rightX} L ${endX} ${lowerEndY}`
     ].join(" "), fillPolygon = cellKind === "Z" ? "" : `M ${startX} ${upperStartY} L ${leftX} ${topY} H ${rightX} L ${endX} ${upperEndY} L ${endX} ${lowerEndY} L ${rightX} ${bottomY} H ${leftX} L ${startX} ${lowerStartY} Z`, zLinePath = cellKind === "Z" ? `M ${startX} ${middleY} H ${endX}` : "", labelInset = Math.min(9, Math.max(3, width / 4));
@@ -1021,19 +1109,19 @@ function buildDataSegments(signal, duration, rowTop, toX) {
       envelopePath,
       fillPolygon,
       zLinePath,
-      showLabel: width >= 24,
-      labelX: (startX + (startTime === 0 ? 0 : labelInset) + endX - (endTime === duration ? 0 : labelInset)) / 2,
+      showLabel: visibleRight - visibleLeft >= 24,
+      labelX: (visibleLeft + (startTime <= viewStart ? 0 : labelInset) + visibleRight - (endTime >= viewEnd ? 0 : labelInset)) / 2,
       labelY: middleY
     };
   });
 }
-function buildBitGeometry(signal, duration, rowTop, toX) {
-  let highY = rowTop + 16, midY = rowTop + 28, lowY = rowTop + 40, rawSegments = buildBitSegments(signal.transitions, duration), strokeParts = [], zParts = [], xRects = [], transitions = [], levelY = (level) => level === "1" ? highY : level === "0" ? lowY : midY;
+function buildBitGeometry(signal, duration, rowTop, toX, viewStart = 0, viewEnd = duration) {
+  let highY = rowTop + 16, midY = rowTop + 28, lowY = rowTop + 40, minX = toX(viewStart) - 10, maxX = toX(viewEnd) + 10, rawSegments = buildBitSegments(signal.transitions, duration).filter((seg) => toX(seg.end) >= minX && toX(seg.start) <= maxX), strokeParts = [], zParts = [], xRects = [], transitions = [], levelY = (level) => level === "1" ? highY : level === "0" ? lowY : midY;
   return {
     segments: rawSegments.map((seg, i) => {
-      let startX = toX(seg.start), endX = toX(seg.end), prev = i > 0 ? rawSegments[i - 1] : null, next = i + 1 < rawSegments.length ? rawSegments[i + 1] : null, segW = Math.max(0, endX - startX);
+      let startX = Math.max(minX, toX(seg.start)), endX = Math.min(maxX, toX(seg.end)), prev = i > 0 ? rawSegments[i - 1] : null, next = i + 1 < rawSegments.length ? rawSegments[i + 1] : null, segW = Math.max(0, endX - startX);
       i > 0 && transitions.push({ index: seg.index, time: seg.start, x: startX });
-      let slantIn = prev && prev.level !== "X" && seg.level !== "X" ? Math.min(3, segW / 3) : 0, slantOut = next && next.level !== "X" && seg.level !== "X" ? Math.min(3, segW / 3) : 0;
+      let sloped = signal.bitEdgeStyle !== "vertical" && seg.level !== "X", slantIn = sloped && prev && prev.level !== "X" ? Math.min(3, segW / 3, Math.max(0, startX - toX(prev.start)) / 3) : 0, slantOut = sloped && next && next.level !== "X" ? Math.min(3, segW / 3, Math.max(0, toX(next.end) - endX) / 3) : 0;
       if (seg.level === "0" || seg.level === "1") {
         let y = levelY(seg.level);
         if (prev && (prev.level === "0" || prev.level === "1" || prev.level === "Z")) {
@@ -1156,7 +1244,7 @@ function escapeXml3(value) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 function buildExportSvg(doc, options) {
-  let visibleSignals = doc.signals.filter((s) => !s.hidden), viewStart = options.viewStart ?? 0, viewEnd = options.viewEnd ?? doc.duration, totalWidth = Math.max(760, options.width ?? 1200), plotLeft = LABEL_WIDTH, plotWidth = totalWidth - LABEL_WIDTH - RIGHT_PAD, toX = makeTimeMapper(viewStart, viewEnd, plotLeft, plotWidth), uLabel = unitLabel(doc.unit), cursorLayout = options.includeCursors ? layoutCursorMarkers(doc.cursors, viewStart, viewEnd, plotLeft, plotWidth, uLabel) : { markers: [], laneCount: 1 }, titleHeight = options.includeTitle && doc.title.trim() ? 36 : 0, headerHeight = titleHeight + BASE_HEADER_HEIGHT + (options.includeCursors ? (cursorLayout.laneCount - 1) * 24 : 0), totalHeight = headerHeight + Math.max(1, visibleSignals.length) * ROW_HEIGHT + BOTTOM_PAD, palette = options.theme === "dark" ? {
+  let visibleSignals = doc.signals.filter((s) => !s.hidden), viewStart = options.viewStart ?? 0, viewEnd = options.viewEnd ?? doc.duration, span = viewEnd - viewStart, totalWidth = Math.max(760, options.width ?? 1200), plotLeft = LABEL_WIDTH, plotWidth = totalWidth - LABEL_WIDTH - RIGHT_PAD, toX = makeTimeMapper(viewStart, viewEnd, plotLeft, plotWidth), uLabel = unitLabel(doc.unit), cursorLayout = options.includeCursors ? layoutCursorMarkers(doc.cursors, viewStart, viewEnd, plotLeft, plotWidth, uLabel) : { markers: [], laneCount: 1 }, titleHeight = options.includeTitle && doc.title.trim() ? 36 : 0, headerHeight = titleHeight + BASE_HEADER_HEIGHT + (options.includeCursors ? (cursorLayout.laneCount - 1) * 24 : 0), totalHeight = headerHeight + Math.max(1, visibleSignals.length) * ROW_HEIGHT + BOTTOM_PAD, palette = options.theme === "dark" ? {
     bg: "#141820",
     name: "#7eb6ff",
     text: "#e6ebf2",
@@ -1198,14 +1286,14 @@ function buildExportSvg(doc, options) {
   ), parts.push("</defs>"), parts.push("<style>"), parts.push(
     `.wb-title{font:500 14px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${palette.text}}.wb-tick{font:400 11px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${palette.muted}}.wb-name{font:400 14px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${palette.name}}.wb-meta{font:400 10px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${palette.muted}}.wb-cell{font:400 13px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${palette.cellText}}.wb-ann{font:400 12px "Helvetica Neue",Helvetica,Arial,sans-serif}.wb-cur{font:500 11px "Helvetica Neue",Helvetica,Arial,sans-serif}`
   ), parts.push("</style>"), parts.push(`<rect width="${totalWidth}" height="${totalHeight}" fill="${palette.bg}" />`), titleHeight > 0 && (parts.push(`<text x="18" y="24" class="wb-title">${escapeXml3(doc.title)}</text>`), parts.push(
-    `<text x="${totalWidth - RIGHT_PAD}" y="24" text-anchor="end" class="wb-meta">${formatTime(viewStart)}\u2013${formatTime(viewEnd)} ${escapeXml3(uLabel)} \xB7 WaveBench</text>`
+    `<text x="${totalWidth - RIGHT_PAD}" y="24" text-anchor="end" class="wb-meta">${viewLabel(viewStart, span)}\u2013${viewLabel(viewEnd, span)} ${escapeXml3(uLabel)} \xB7 WaveBench</text>`
   ));
   let ticks = buildTicks(viewStart, viewEnd, 10), axisY = headerHeight - 8;
   for (let tick of ticks) {
     let x = toX(tick);
     options.includeGrid && parts.push(
       `<line x1="${x}" y1="${axisY}" x2="${x}" y2="${totalHeight - BOTTOM_PAD + 6}" stroke="${palette.grid}" stroke-width="1" stroke-dasharray="1 3" />`
-    ), parts.push(`<line x1="${x}" y1="${axisY - 4}" x2="${x}" y2="${axisY}" stroke="${palette.axis}" stroke-width="1" />`), parts.push(`<text x="${x}" y="${titleHeight + 15}" text-anchor="middle" class="wb-tick">${escapeXml3(formatTime(tick))}</text>`);
+    ), parts.push(`<line x1="${x}" y1="${axisY - 4}" x2="${x}" y2="${axisY}" stroke="${palette.axis}" stroke-width="1" />`), parts.push(`<text x="${x}" y="${titleHeight + 15}" text-anchor="middle" class="wb-tick">${viewLabel(tick, span)}</text>`);
   }
   parts.push(`<text x="${plotLeft + plotWidth + 8}" y="${titleHeight + 15}" class="wb-tick">${escapeXml3(uLabel)}</text>`), parts.push(`<line x1="${plotLeft}" y1="${titleHeight + 20}" x2="${plotLeft}" y2="${totalHeight - BOTTOM_PAD + 6}" stroke="${palette.axis}" stroke-width="1" />`), parts.push(`<line x1="${plotLeft}" y1="${axisY}" x2="${plotLeft + plotWidth}" y2="${axisY}" stroke="${palette.axis}" stroke-width="1" />`);
   let rowIndexMap = /* @__PURE__ */ new Map();
@@ -1213,7 +1301,7 @@ function buildExportSvg(doc, options) {
     rowIndexMap.set(signal.id, index);
     let rowTop = headerHeight + index * ROW_HEIGHT, rowMidY = rowTop + 28;
     if (parts.push(`<line x1="12" y1="${rowTop + ROW_HEIGHT}" x2="${totalWidth - RIGHT_PAD}" y2="${rowTop + ROW_HEIGHT}" stroke="${palette.rowSep}" stroke-width="1" />`), parts.push(`<text x="${plotLeft - 14}" y="${rowMidY}" text-anchor="end" dominant-baseline="central" class="wb-name">${escapeXml3(signal.name)}</text>`), parts.push('<g clip-path="url(#wb-plot-clip)">'), signal.kind === "clock") {
-      let edges = buildClockEdges(signal, doc.duration), d = buildClockWavePath(edges, doc.duration, rowTop, toX);
+      let edges = buildClockEdges(signal, doc.duration), d = buildClockWavePath(edges, doc.duration, rowTop, toX, viewStart, viewEnd);
       if (parts.push(`<path d="${d}" fill="none" stroke="${palette.clock}" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />`), signal.clockArrows)
         for (let edge of edges) {
           let dir = signal.clockArrows[edge.key];
@@ -1224,14 +1312,14 @@ function buildExportSvg(doc, options) {
           );
         }
     } else if (signal.kind === "bit") {
-      let geom = buildBitGeometry(signal, doc.duration, rowTop, toX);
+      let geom = buildBitGeometry(signal, doc.duration, rowTop, toX, viewStart, viewEnd);
       for (let rect of geom.xRects)
         parts.push(
           `<rect x="${rect.x}" y="${rect.y}" width="${rect.width}" height="${rect.height}" fill="url(#wb-hatch-x)" stroke="${palette.xStroke}" stroke-width="1.15" />`
         );
       geom.zPath && parts.push(`<path d="${geom.zPath}" fill="none" stroke="${palette.zStroke}" stroke-width="1.15" stroke-linecap="round" />`), geom.strokePath && parts.push(`<path d="${geom.strokePath}" fill="none" stroke="${palette.clock}" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />`);
     } else {
-      let segments = buildDataSegments(signal, doc.duration, rowTop, toX);
+      let segments = buildDataSegments(signal, doc.duration, rowTop, toX, viewStart, viewEnd);
       for (let seg of segments)
         if (seg.cellKind === "Z")
           parts.push(`<path d="${seg.zLinePath}" fill="none" stroke="${palette.zStroke}" stroke-width="1.15" stroke-linecap="round" />`), seg.showLabel && seg.label && parts.push(
@@ -1276,7 +1364,7 @@ function buildExportSvg(doc, options) {
       `<text x="${mx + marker.markerWidth / 2}" y="${my + 9.5}" text-anchor="middle" dominant-baseline="central" class="wb-cur" fill="${cursorTextColor(cursor.color)}">${escapeXml3(cursor.name)} ${escapeXml3(formatTime(cursor.time))} ${escapeXml3(uLabel)}</text>`
     );
   }), parts.push('<g clip-path="url(#wb-plot-clip)">');
-  for (let ann of doc.annotations) {
+  for (let ann of visibleAnnotations(doc.annotations, visibleSignals, doc.duration)) {
     let r1 = rowIndexMap.get(ann.fromSignalId), r2 = rowIndexMap.get(ann.toSignalId);
     if (r1 === void 0 || r2 === void 0) continue;
     let x1 = toX(ann.fromTime), x2 = toX(ann.toTime), y1 = headerHeight + r1 * ROW_HEIGHT + 28, y2 = headerHeight + r2 * ROW_HEIGHT + 28, label = formatAnnotationText(ann, doc.unit);
@@ -1330,7 +1418,7 @@ function normalizeSignals(value, duration) {
       hidden: candidate.hidden === !0 ? !0 : void 0,
       locked: candidate.locked === !0 ? !0 : void 0
     };
-    return kind === "clock" ? signal.clockArrows = normalizeClockArrows(candidate.clockArrows) : kind === "data" ? (Array.isArray(candidate.labels) && (signal.labels = candidate.labels.map((label) => typeof label == "string" ? label : "")), signal.cellLabels = normalizeCellLabels(candidate.cellLabels), signal.cellColors = normalizeCellColors(candidate.cellColors), signal.cellKinds = normalizeCellKinds(candidate.cellKinds), signal.cellGroups = normalizeCellGroups(candidate.cellGroups)) : signal.transitions = normalizeBitTransitions(candidate.transitions, duration), [signal];
+    return kind === "clock" ? (signal.clockArrows = normalizeClockArrows(candidate.clockArrows), signal.clockLevels = normalizeClockLevels(candidate.clockLevels)) : kind === "data" ? (Array.isArray(candidate.labels) && (signal.labels = candidate.labels.map((label) => typeof label == "string" ? label : "")), signal.cellLabels = normalizeCellLabels(candidate.cellLabels), signal.cellColors = normalizeCellColors(candidate.cellColors), signal.cellKinds = normalizeCellKinds(candidate.cellKinds), signal.cellGroups = normalizeCellGroups(candidate.cellGroups)) : (signal.transitions = normalizeBitTransitions(candidate.transitions, duration), signal.bitEdgeStyle = candidate.bitEdgeStyle === "vertical" ? "vertical" : "slanted"), [signal];
   });
 }
 function normalizeGaps(value, duration) {
@@ -1391,9 +1479,9 @@ function resolveColor(input, fallback) {
 function buildSignalFromSpec(spec, index, duration) {
   let id = typeof spec.id == "string" && spec.id.trim() ? spec.id.trim() : `sig-${spec.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || index}-${index}`, kind = spec.kind === "clock" || spec.kind === "bit" || spec.kind === "data" ? spec.kind : "data", period = typeof spec.period == "number" && Number.isFinite(spec.period) && spec.period > 0 ? spec.period : 4, rawHigh = typeof spec.high == "number" && Number.isFinite(spec.high) && spec.high > 0 ? spec.high : period / 2, high = kind === "clock" ? clampClockHigh(rawHigh, period) : rawHigh, delay = typeof spec.delay == "number" && Number.isFinite(spec.delay) && spec.delay >= 0 ? spec.delay : 0, defaultColor = kind === "clock" ? CLOCK_COLOR : kind === "bit" ? BIT_DEFAULT_COLOR : DATA_CELL_COLORS[index % DATA_CELL_COLORS.length].value, color = kind === "clock" ? CLOCK_COLOR : resolveColor(spec.color, defaultColor), signal = { id, name: spec.name, kind, period, high, delay, color };
   if (kind === "clock")
-    return signal.clockArrows = normalizeClockArrows(spec.clockArrows), signal;
+    return signal.clockArrows = normalizeClockArrows(spec.clockArrows), signal.clockLevels = normalizeClockLevels(spec.clockLevels), signal;
   if (kind === "bit")
-    return signal.transitions = normalizeBitTransitions(spec.transitions, duration), signal;
+    return signal.transitions = normalizeBitTransitions(spec.transitions, duration), signal.bitEdgeStyle = spec.bitEdgeStyle === "slanted" ? "slanted" : "vertical", signal;
   if (Array.isArray(spec.cells) && spec.cells.length > 0) {
     let cellLabels = {}, cellColors = {}, cellKinds = {}, cellGroups = [], cursor = 0;
     for (let cell of spec.cells) {
@@ -1516,6 +1604,22 @@ async function handleEditTimingDiagram(args) {
     signals = [...signals, ...added];
   }
   if (!signals.length) throw new Error("Cannot remove all signals from a timing diagram.");
+  if (Array.isArray(args.signalEdits))
+    for (let op of args.signalEdits) {
+      if (!op || typeof op.signal != "string") throw new Error("signalEdits requires a signal name or id.");
+      let id = resolveSignalId(signals, op.signal), idx = signals.findIndex((s) => s.id === id), signal = signals[idx];
+      if (!signal || signal.locked) throw new Error(`Signal missing or locked: ${op.signal}`);
+      if (signal.kind === "bit" && (op.bitEdgeStyle === "slanted" || op.bitEdgeStyle === "vertical"))
+        signals[idx] = { ...signal, bitEdgeStyle: op.bitEdgeStyle };
+      else if (signal.kind === "clock" && ["left", "right", "split", "low", "high", "restore", "reset"].includes(op.action)) {
+        if (op.action !== "reset" && (!Number.isFinite(op.at) || op.at < 0 || op.at >= duration))
+          throw new Error("Clock edit requires at in [0, duration).");
+        if (["low", "high", "restore"].includes(op.action) && (!Number.isFinite(op.until) || op.until <= op.at || op.until > duration))
+          throw new Error("Clock range requires at < until <= duration.");
+        signals[idx] = { ...signal, clockLevels: editClock(signal, duration, op.action, op.at, op.until) };
+      } else
+        throw new Error(`Invalid signal edit for ${op.signal}`);
+    }
   let { annotations: addedAnns, warnings } = buildAnnotationsFromSpec(
     args.addAnnotations,
     signals,
@@ -1726,7 +1830,7 @@ async function handleValidateJson(args) {
 }
 
 // mcp/server.mjs
-var __dirname = dirname2(fileURLToPath(import.meta.url)), BUNDLED_VERSION = "0.7.2";
+var __dirname = dirname2(fileURLToPath(import.meta.url)), BUNDLED_VERSION = "0.8.0";
 async function loadServerVersion() {
   if (BUNDLED_VERSION) return BUNDLED_VERSION;
   try {
@@ -1763,6 +1867,8 @@ var SERVER_VERSION = await loadServerVersion(), TOOLS = [
               delay: { type: "number", description: "Initial phase delay." },
               color: { type: "string", description: "Color name (blue/green/red/purple/yellow/white) or #rrggbb hex." },
               clockArrows: { type: "object", description: 'Map of edge key (r0, f0, r1...) to "up" or "down".' },
+              clockLevels: { type: "object", additionalProperties: { enum: [0, 1] }, description: "Optional half-cycle overrides. r0:0 suppresses high pulse 0; f1:1 bridges low pulse 1." },
+              bitEdgeStyle: { type: "string", enum: ["vertical", "slanted"], description: "BIT edge style. New signals default to vertical." },
               transitions: {
                 type: "array",
                 description: 'For kind="bit": sorted [{ time, level: "0"|"1"|"X"|"Z" }].',
@@ -1860,6 +1966,17 @@ var SERVER_VERSION = await loadServerVersion(), TOOLS = [
         snap: { type: "number" },
         unit: { type: "string", enum: ["ps", "ns", "us", "ms", "UI", "cyc"] },
         addSignals: { type: "array", items: { type: "object" } },
+        signalEdits: {
+          type: "array",
+          description: "Apply in sequence. BIT: bitEdgeStyle. CLK: left/right merge same-level neighbors around at, split there, hold low/high or restore original slots intersecting [at,until), or reset whole clock.",
+          items: { type: "object", required: ["signal"], properties: {
+            signal: { type: "string", description: "Signal name or ID." },
+            bitEdgeStyle: { enum: ["vertical", "slanted"] },
+            action: { enum: ["left", "right", "split", "low", "high", "restore", "reset"] },
+            at: { type: "number" },
+            until: { type: "number" }
+          } }
+        },
         removeSignals: { type: "array", items: { type: "string" }, description: "Signal names or IDs to remove." },
         addAnnotations: { type: "array", items: { type: "object" } },
         addGaps: { type: "array", items: { type: "object" } },

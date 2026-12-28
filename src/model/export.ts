@@ -1,4 +1,5 @@
-import { buildCausalArcPath, formatAnnotationText } from './annotations.ts';
+import { buildCausalArcPath, formatAnnotationText, visibleAnnotations } from './annotations.ts';
+import { viewLabel } from './time-view.ts';
 import {
   buildClockArrowPath,
   buildClockEdges,
@@ -46,6 +47,7 @@ export function buildExportSvg(doc: DiagramDocument, options: ExportOptions): st
   const visibleSignals = doc.signals.filter((s) => !s.hidden);
   const viewStart = options.viewStart ?? 0;
   const viewEnd = options.viewEnd ?? doc.duration;
+  const span = viewEnd - viewStart;
   const totalWidth = Math.max(760, options.width ?? 1200);
   const plotLeft = LABEL_WIDTH;
   const plotWidth = totalWidth - LABEL_WIDTH - RIGHT_PAD;
@@ -131,7 +133,7 @@ export function buildExportSvg(doc: DiagramDocument, options: ExportOptions): st
     parts.push(`<text x="18" y="24" class="wb-title">${escapeXml(doc.title)}</text>`);
     parts.push(
       `<text x="${totalWidth - RIGHT_PAD}" y="24" text-anchor="end" class="wb-meta">`
-        + `${formatTime(viewStart)}–${formatTime(viewEnd)} ${escapeXml(uLabel)} · WaveBench</text>`,
+        + `${viewLabel(viewStart, span)}–${viewLabel(viewEnd, span)} ${escapeXml(uLabel)} · WaveBench</text>`,
     );
   }
 
@@ -146,7 +148,7 @@ export function buildExportSvg(doc: DiagramDocument, options: ExportOptions): st
       );
     }
     parts.push(`<line x1="${x}" y1="${axisY - 4}" x2="${x}" y2="${axisY}" stroke="${palette.axis}" stroke-width="1" />`);
-    parts.push(`<text x="${x}" y="${titleHeight + 15}" text-anchor="middle" class="wb-tick">${escapeXml(formatTime(tick))}</text>`);
+    parts.push(`<text x="${x}" y="${titleHeight + 15}" text-anchor="middle" class="wb-tick">${viewLabel(tick, span)}</text>`);
   }
   parts.push(`<text x="${plotLeft + plotWidth + 8}" y="${titleHeight + 15}" class="wb-tick">${escapeXml(uLabel)}</text>`);
   parts.push(`<line x1="${plotLeft}" y1="${titleHeight + 20}" x2="${plotLeft}" y2="${totalHeight - BOTTOM_PAD + 6}" stroke="${palette.axis}" stroke-width="1" />`);
@@ -165,7 +167,7 @@ export function buildExportSvg(doc: DiagramDocument, options: ExportOptions): st
     parts.push(`<g clip-path="url(#wb-plot-clip)">`);
     if (signal.kind === 'clock') {
       const edges = buildClockEdges(signal, doc.duration);
-      const d = buildClockWavePath(edges, doc.duration, rowTop, toX);
+      const d = buildClockWavePath(edges, doc.duration, rowTop, toX, viewStart, viewEnd);
       parts.push(`<path d="${d}" fill="none" stroke="${palette.clock}" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />`);
       if (signal.clockArrows) {
         for (const edge of edges) {
@@ -178,7 +180,7 @@ export function buildExportSvg(doc: DiagramDocument, options: ExportOptions): st
         }
       }
     } else if (signal.kind === 'bit') {
-      const geom = buildBitGeometry(signal, doc.duration, rowTop, toX);
+      const geom = buildBitGeometry(signal, doc.duration, rowTop, toX, viewStart, viewEnd);
       for (const rect of geom.xRects) {
         parts.push(
           `<rect x="${rect.x}" y="${rect.y}" width="${rect.width}" height="${rect.height}" fill="url(#wb-hatch-x)" stroke="${palette.xStroke}" stroke-width="1.15" />`,
@@ -191,7 +193,7 @@ export function buildExportSvg(doc: DiagramDocument, options: ExportOptions): st
         parts.push(`<path d="${geom.strokePath}" fill="none" stroke="${palette.clock}" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />`);
       }
     } else {
-      const segments = buildDataSegments(signal, doc.duration, rowTop, toX);
+      const segments = buildDataSegments(signal, doc.duration, rowTop, toX, viewStart, viewEnd);
       for (const seg of segments) {
         if (seg.cellKind === 'Z') {
           parts.push(`<path d="${seg.zLinePath}" fill="none" stroke="${palette.zStroke}" stroke-width="1.15" stroke-linecap="round" />`);
@@ -267,7 +269,7 @@ export function buildExportSvg(doc: DiagramDocument, options: ExportOptions): st
 
   // Timing annotations (dimension & causal)
   parts.push(`<g clip-path="url(#wb-plot-clip)">`);
-  for (const ann of doc.annotations) {
+  for (const ann of visibleAnnotations(doc.annotations, visibleSignals, doc.duration)) {
     const r1 = rowIndexMap.get(ann.fromSignalId);
     const r2 = rowIndexMap.get(ann.toSignalId);
     if (r1 === undefined || r2 === undefined) continue;

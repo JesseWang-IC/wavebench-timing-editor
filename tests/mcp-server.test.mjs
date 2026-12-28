@@ -154,6 +154,11 @@ test('MCP stdio server lists tools, creates/edits timing & bitfield diagrams, va
   const editedSvg = join(workDir, 'spi-write-v2.svg');
   const edited = await client.callTool('wavebench_edit_timing_diagram', {
     inputJsonPath: timingJson,
+    signalEdits: [
+      { signal: 'SCLK', action: 'right', at: 6.5 },
+      { signal: 'CS_N', bitEdgeStyle: 'slanted' },
+      { signal: 'SCLK', action: 'high', at: 18, until: 20 },
+    ],
     addSignals: [{ name: 'MISO', kind: 'bit', transitions: [{ time: 0, level: 'Z' }, { time: 10, level: '1' }] }],
     addGaps: [{ time: 24 }],
     outputSvgPath: editedSvg,
@@ -161,6 +166,10 @@ test('MCP stdio server lists tools, creates/edits timing & bitfield diagrams, va
   assert.equal(edited.isError, false);
   assert.equal(edited.data.signalCount, 4);
   assert.equal(edited.data.gapCount, 2);
+  const editedDoc = JSON.parse(await readFile(timingJson, 'utf8'));
+  assert.deepEqual(editedDoc.signals[0].clockLevels, { r1: 0, f3: 1 });
+  assert.equal(editedDoc.signals[1].bitEdgeStyle, 'slanted');
+  assert.equal(editedDoc.signals[3].bitEdgeStyle, 'vertical');
 
   // 4. Create 32-bit Register Bitfield diagram
   const bfJson = join(workDir, 'ctrl-reg.json');
