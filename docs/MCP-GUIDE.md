@@ -47,7 +47,7 @@ args = ["-y", "github:JesseWang-IC/wavebench-timing-editor"]
 
 如果电脑在**公司内网、没有安装 Node.js 或 Git、也没有管理员权限**：
 
-1. 前往 [GitHub Releases](https://github.com/JesseWang-IC/wavebench-timing-editor/releases) 下载最新 `WaveBench-v0.8.0-Windows-x64-*.zip` 并**完整解压**。
+1. 前往 [GitHub Releases](https://github.com/JesseWang-IC/wavebench-timing-editor/releases) 下载最新 `WaveBench-v0.8.1-Windows-x64-*.zip`（非 `Offline-MCP` 后缀的标准桌面版）并**完整解压**。
 2. 双击解压目录里的 **`生成MCP配置.cmd`**。
 3. 脚本会自动复用压缩包内置的 `runtime/node.exe` 和 `mcp/wavebench-mcp.mjs`，在同目录生成 `wavebench-mcp-config.json` 并**自动把配置复制到剪贴板**（同时在窗口中打印 Claude Code 和 Codex 对应配置）。
 4. 将剪贴板里的 JSON 直接粘贴进 Antigravity / Cursor / Windsurf / Claude Code 的 MCP 配置文件即可，全程**零安装、完全离线可用**！
@@ -60,7 +60,7 @@ args = ["-y", "github:JesseWang-IC/wavebench-timing-editor"]
 
 ### 方式 3：Windows x64 离线服务器版（Offline MCP Kit，带文件权限沙箱与自检脚本）
 
-如果需要在内网 Windows 服务器上为本地模型部署带 `Node --permission` 文件读写限制（仅放行 `work/` 目录）与 SAR ADC 演示样图的独立离线包，可在源码目录运行 `node portable/build.mjs --offline` 生成离线服务器包：
+如果需要在内网 Windows 服务器上为本地模型部署带 `Node --permission` 文件读写限制（仅放行 `work/` 目录）与 SAR ADC 演示样图的独立离线包，可直接从 [GitHub Releases](https://github.com/JesseWang-IC/wavebench-timing-editor/releases) 下载文件名以 **`Offline-MCP.zip`** 结尾的附件（或在源码目录运行 `node portable/build.mjs --offline` 自建）：
 
 1. 将生成的 `WaveBench-*-Offline-MCP-*.zip` 复制到服务器并完整解压到当前账号可写的固定目录。
 2. 双击 **`01-Setup-MCP.cmd`**（无桌面或禁用本机监听时可运行 `01-Setup-MCP.cmd --mcp-only`），看到 `PASS` 后把 `config/wavebench.json` 或 `config/wavebench.toml` 合并到客户端配置。
@@ -274,6 +274,6 @@ args = ["-y", "github:JesseWang-IC/wavebench-timing-editor"]
 - **方式 1 首次启动较慢或报 Git 相关错误**：
   `npx -y github:...` 首次执行会从 GitHub 拉取并缓存，需本机已安装 Git 且能访问 GitHub。如果处于内网或未安装 Git/Node.js，请改用 **方式 2（Windows 离线便携版）**。
 - **需要强制拉取最新版本**：
-  清除 npx 缓存或指定版本标签，例如 `"args": ["-y", "github:JesseWang-IC/wavebench-timing-editor#v0.8.0"]`。
+  清除 npx 缓存或指定版本标签，例如 `"args": ["-y", "github:JesseWang-IC/wavebench-timing-editor#v0.8.1"]`。
 - **生成的 SVG 想继续手工编辑**：
   调用工具时同时传入 `outputJsonPath` 和 `outputSvgPath`。`.svg` 用于文档/PPT 嵌入，`.json` 用于导入 WaveBench 网页端继续可视化编辑。

@@ -175,11 +175,16 @@ export function cursorTextColor(color: string): string {
   return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722 > 0.179 ? '#111111' : '#ffffff';
 }
 
-export function formatTime(value: number): string {
+export function formatTime(value: number, viewSpan?: number): string {
   if (Math.abs(value) < 1e-12) return '0';
   if (Number.isInteger(value)) return `${value}`;
   const absolute = Math.abs(value);
-  const precision = absolute > 0 && absolute < 0.01 ? 5 : absolute < 1 ? 4 : 3;
+  const basePrecision = absolute > 0 && absolute < 0.01 ? 6 : absolute < 1 ? 5 : 4;
+  const spanPrecision =
+    typeof viewSpan === 'number' && Number.isFinite(viewSpan) && viewSpan > 0
+      ? Math.min(9, Math.max(3, 3 - Math.floor(Math.log10(Math.max(1e-9, viewSpan)))))
+      : 0;
+  const precision = Math.max(basePrecision, spanPrecision);
   return value.toFixed(precision).replace(/0+$/, '').replace(/\.$/, '');
 }
 
@@ -194,7 +199,7 @@ export function layoutCursorMarkers(
   const span = Math.max(1e-9, viewEnd - viewStart);
   const lanes: { start: number; end: number }[][] = [];
   const markers = cursors.map((cursor, index) => {
-    const text = `${cursor.name} ${formatTime(cursor.time)} ${unitText}`;
+    const text = `${cursor.name} ${formatTime(cursor.time, span)} ${unitText}`;
     const markerWidth = Math.max(76, text.length * 6.8 + 14);
     const x = left + ((cursor.time - viewStart) / span) * width;
     const visible = cursor.time >= viewStart - 1e-9 && cursor.time <= viewEnd + 1e-9;

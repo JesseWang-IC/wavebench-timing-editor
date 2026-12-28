@@ -6,10 +6,13 @@ WaveBench is a local-first, visual digital timing-diagram and register-bitfield 
 - 📦 **Windows x64 Portable Releases**: https://github.com/JesseWang-IC/wavebench-timing-editor/releases
 - 📖 **AI Agent / MCP Integration Guide**: [docs/MCP-GUIDE.md](docs/MCP-GUIDE.md)
 
-## Highlights (v0.8.0)
+## Highlights (v0.8.1)
 
-- **Fast Box-Select Deep Time Zoom (`Z` / `Shift+Z` / `F`)**:
-  - Press `Z` and drag horizontally to zoom into any interval with live `Δt` readout; supports repeated deep zoom independent of snap step, `Shift+Z` step-back history (independent of `Ctrl+Z` waveform undo), `F` fit-full-range, `Esc` cancel, and automatic centering of clipped `BUS` labels in the visible viewport.
+- **Effortless Mouse Zoom & Pan (`Right-Drag` / `Shift+Wheel` / Hover `Ctrl+Wheel`)**:
+  - **Right-click drag** anywhere in the waveform plot area to box-zoom immediately without switching tools (or press `Z` + left-drag); **double-click the top time ruler** (or press `F`) to fit full range; `Shift+Z` steps back through independent zoom history.
+  - **`Shift + Wheel`** (plus touchpad horizontal swipe) pans smoothly left/right across zoomed waveforms.
+  - **Hover-aware `Ctrl + Wheel`**: zooms the local time axis around the cursor while hovering over waveforms, and scales the entire Datasheet Artboard while hovering outside on the desk or header.
+  - High-precision dynamic cursor & tick labels (distinguishing `4 ns` vs `4.0001 ns` under deep zoom) and automatic centering of clipped `BUS` labels in the visible viewport.
 - **Free `CLK` Editing (Gated & Burst Clocks)**:
   - Double-click any `CLK` segment to merge left/right across same-level pulses, suppress multiple pulses cumulatively, split back, or reset the row; hold `Shift` and drag horizontally to batch-hold high, batch-hold low, or restore periodic cycles over a selected range. Downstream clock phase is preserved, and arrows/annotations on suppressed edges automatically hide and restore.
 - **Per-Signal `BIT` Edge Style (`vertical` / `slanted`)**:
@@ -55,7 +58,7 @@ Add to your MCP client config (e.g. `mcp_config.json` / `.cursor/mcp.json` / `.m
 
 Download the latest `WaveBench-*-Windows-x64-*.zip` from [GitHub Releases](https://github.com/JesseWang-IC/wavebench-timing-editor/releases), extract it, and double-click **`生成MCP配置.cmd`** to generate and copy your ready-to-paste local MCP config using the bundled `runtime/node.exe` and `mcp/wavebench-mcp.mjs`.
 
-For air-gapped Windows x64 servers requiring Node `--permission` workspace sandboxing and built-in SAR ADC examples, you can also build the **Offline Server Kit** locally with `node portable/build.mjs --offline` (see [docs/MCP-GUIDE.md#offline-kit](docs/MCP-GUIDE.md#offline-kit)).
+For air-gapped Windows x64 servers requiring Node `--permission` workspace sandboxing, automated self-check (`01-Setup-MCP.cmd`), and built-in SAR ADC examples, download the **`*-Offline-MCP.zip`** asset directly from [GitHub Releases](https://github.com/JesseWang-IC/wavebench-timing-editor/releases) (or build locally with `node portable/build.mjs --offline`; see [docs/MCP-GUIDE.md#offline-kit](docs/MCP-GUIDE.md#offline-kit)).
 
 ### Exposed MCP Tools
 

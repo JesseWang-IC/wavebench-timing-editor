@@ -102,6 +102,9 @@ export type TimingAnnotation = {
   showDelta?: boolean;
   color: string;
   offset?: number;
+  // Endpoints placed manually while a clock edge was already suppressed stay visible.
+  freeFrom?: boolean;
+  freeTo?: boolean;
 };
 
 export type TimeBreak = {

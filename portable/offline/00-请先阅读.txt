@@ -1,8 +1,8 @@
-WaveBench 0.8.0  |  Windows x64  |  服务器离线使用
+WaveBench 0.8.1  |  Windows x64  |  服务器离线使用
 =================================================
 
 用途：在 Windows 服务器本机打开编辑器；让同机的 AI Agent 通过 stdio 调用绘图工具。
-已含网页、字体、Node.js 22.24.0 x64 和预编译 MCP。运行不依赖外网、npm、Git 或 Python。
+已含网页、字体、Node.js x64 运行时和预编译 MCP。运行不依赖外网、npm、Git 或 Python。
 使用你已有的大模型和 Agent。本包不含模型权重、推理服务、模型密钥或 MCP 客户端。
 
 一、接入（只需第一次设置）

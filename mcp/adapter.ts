@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
+import { markFreeAnnotationEndpoints } from '../src/model/annotations.ts';
 import {
   BITFIELD_TEMPLATES,
   computeBitfieldLayout,
@@ -202,7 +203,7 @@ function buildAnnotationsFromSpec(
       return;
     }
     const kind = item.kind === 'causal' ? 'causal' : 'dimension';
-    annotations.push({
+    annotations.push(markFreeAnnotationEndpoints({
       id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : `ann-${idx + 1}`,
       kind,
       fromSignalId: fromId,
@@ -213,7 +214,7 @@ function buildAnnotationsFromSpec(
       showDelta: item.showDelta !== undefined ? Boolean(item.showDelta) : kind === 'dimension',
       color: resolveColor(item.color, kind === 'causal' ? '#cc3b3b' : '#0041c4'),
       offset: typeof item.offset === 'number' && Number.isFinite(item.offset) ? item.offset : 0,
-    });
+    }, signals, duration));
   });
 
   return { annotations, warnings };

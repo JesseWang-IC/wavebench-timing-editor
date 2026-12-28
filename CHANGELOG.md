@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.8.1 — 2026-12-28
+
+- **Upgraded Navigation & Zoom Ergonomics**:
+  - Added **`Shift + Wheel`** (plus touchpad horizontal swipe) horizontal time-axis panning when zoomed in or artboard scrolling when wider than viewport.
+  - Added **hover-zone `Ctrl + Wheel` scaling**: `Ctrl + Wheel` inside the waveform plot area zooms the local time axis around the pointer; `Ctrl + Wheel` outside on the desk, header, or label column scales the whole artboard proportionally.
+  - Added **right-click horizontal drag box-zoom** anywhere in the waveform plot area without switching tools, plus **double-clicking the top time ruler** to fit full range (`F`).
+- **Deep-Zoom & Long-Clock Bug Fixes**:
+  - Raised clock cycle capacity to `1,000,000` with $O(1)$ windowed edge/slot/run calculations so clocks exceeding 2,000 cycles (e.g., `period=1ns, duration=5000ns`) edit, render, and export accurately at any cycle.
+  - Fixed manually added or MCP-added annotations disappearing when placed on a timestamp matching a previously suppressed `CLK` edge (`freeFrom` / `freeTo` endpoint tracking), while preserving hide/restore behavior for edge-bound annotations.
+  - Made cursor timestamps (`formatTime(value, viewSpan)`) and cursor badge widths scale precision dynamically with zoom span so closely spaced cursors (e.g., `4 ns` vs `4.0001 ns`) stay distinct across canvas, toolbar, status bar, and SVG export.
+- **Automated Dual-Edition Windows Releases**:
+  - Updated `.github/workflows/release-windows.yml` to automatically build, self-check, and publish both the **Standard Desktop Portable ZIP** and the **Windows x64 Offline Server MCP Kit (`*-Offline-MCP.zip`)** on every `v*` release, and made `portable/offline/app/setup.mjs` read its expected version dynamically from `app/build-info.json`.
+
 ## v0.8.0 — 2026-12-28
 
 - **Box-Select Deep Time Zoom (`Z` / `Shift+Z` / `F`)**:

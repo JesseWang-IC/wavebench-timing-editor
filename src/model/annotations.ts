@@ -1,4 +1,4 @@
-import { buildClockEdges } from './clock-edges.ts';
+import { buildClockEdges, isSuppressedClockEdge } from './clock-edges.ts';
 import { buildDataBoundaries } from './data-cells.ts';
 import { buildBitSegments } from './logic-signal.ts';
 import { formatTime } from './timing-cursors.ts';
@@ -6,19 +6,42 @@ import { unitLabel, type Signal, type TimeUnit, type TimingAnnotation } from './
 
 const VALID_HEX = /^#[0-9a-f]{6}$/i;
 
-// Hiding (not deleting) an edge also hides its attached annotation. Free
-// timestamps and annotations on other rows remain where the user put them.
+// Mark endpoints that were intentionally placed on an already-suppressed clock edge
+// so manually added annotations stay visible instead of vanishing immediately.
+export function markFreeAnnotationEndpoints<T extends Pick<TimingAnnotation, 'fromSignalId' | 'fromTime' | 'toSignalId' | 'toTime' | 'freeFrom' | 'freeTo'>>(
+  ann: T,
+  signals: Signal[],
+  duration: number,
+): T {
+  const fromSignal = signals.find((s) => s.id === ann.fromSignalId);
+  const toSignal = signals.find((s) => s.id === ann.toSignalId);
+  const freeFrom = ann.freeFrom || Boolean(fromSignal?.kind === 'clock' && isSuppressedClockEdge(fromSignal, duration, ann.fromTime));
+  const freeTo = ann.freeTo || Boolean(toSignal?.kind === 'clock' && isSuppressedClockEdge(toSignal, duration, ann.toTime));
+  return {
+    ...ann,
+    ...(freeFrom ? { freeFrom: true } : { freeFrom: undefined }),
+    ...(freeTo ? { freeTo: true } : { freeTo: undefined }),
+  };
+}
+
+// Hiding (not deleting) a previously-existing clock edge also hides annotations
+// originally attached to it. Free timestamps and newly added annotations remain visible.
 export function visibleAnnotations(annotations: TimingAnnotation[], signals: Signal[], duration: number) {
   if (!annotations.length) return annotations;
-  const hidden = new Map<string, Set<number>>();
+  const clockById = new Map<string, Signal>();
   for (const signal of signals) {
-    if (signal.kind !== 'clock' || !signal.clockLevels) continue;
-    const visible = new Set(buildClockEdges(signal, duration).map(e => e.time));
-    const original = buildClockEdges({ ...signal, clockLevels: undefined }, duration);
-    hidden.set(signal.id, new Set(original.map(e => e.time).filter(t => !visible.has(t))));
+    if (signal.kind === 'clock' && signal.clockLevels) {
+      clockById.set(signal.id, signal);
+    }
   }
-  return annotations.filter(a =>
-    !hidden.get(a.fromSignalId)?.has(a.fromTime) && !hidden.get(a.toSignalId)?.has(a.toTime));
+  if (!clockById.size) return annotations;
+  return annotations.filter((a) => {
+    const fromClk = !a.freeFrom ? clockById.get(a.fromSignalId) : undefined;
+    if (fromClk && isSuppressedClockEdge(fromClk, duration, a.fromTime)) return false;
+    const toClk = !a.freeTo ? clockById.get(a.toSignalId) : undefined;
+    if (toClk && isSuppressedClockEdge(toClk, duration, a.toTime)) return false;
+    return true;
+  });
 }
 
 export const ANNOTATION_COLORS = [
@@ -74,6 +97,8 @@ export function normalizeAnnotations(
         showDelta: rec.showDelta !== false,
         color,
         offset,
+        ...(rec.freeFrom === true ? { freeFrom: true } : {}),
+        ...(rec.freeTo === true ? { freeTo: true } : {}),
       } satisfies TimingAnnotation,
     ];
   });
@@ -96,9 +121,16 @@ export function formatAnnotationText(ann: TimingAnnotation, unit: TimeUnit): str
  * Collects all notable transition/edge times on a signal so the Annotation tool
  * can magnetically snap to exact waveform edges!
  */
-export function getSignalEdgeTimes(signal: Signal, duration: number): number[] {
+export function getSignalEdgeTimes(
+  signal: Signal,
+  duration: number,
+  windowStart = 0,
+  windowEnd = duration,
+): number[] {
   if (signal.kind === 'clock') {
-    return buildClockEdges(signal, duration).map((e) => e.time);
+    return buildClockEdges(signal, duration, windowStart, windowEnd)
+      .filter((e) => e.key !== 'seed')
+      .map((e) => e.time);
   }
   if (signal.kind === 'bit') {
     return buildBitSegments(signal.transitions, duration)
@@ -116,7 +148,13 @@ export function snapToNearestEdgeOrGrid(
   snap: number,
   edgeTolerance: number,
 ): number {
-  const edges = getSignalEdgeTimes(signal, duration);
+  const windowPad = Math.max(edgeTolerance * 4, signal.period * 2, 1);
+  const edges = getSignalEdgeTimes(
+    signal,
+    duration,
+    Math.max(0, rawTime - windowPad),
+    Math.min(duration, rawTime + windowPad),
+  );
   let bestEdge: number | null = null;
   let bestDist = edgeTolerance;
   for (const t of edges) {

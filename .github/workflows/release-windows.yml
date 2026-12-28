@@ -22,23 +22,75 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run build:portable
+      - run: node portable/build.mjs --offline
+      - name: Verify Offline MCP Kit Self-Check
+        shell: pwsh
+        run: |
+          $pkg = Get-Content -Raw package.json | ConvertFrom-Json
+          $offlineZip = Get-ChildItem -LiteralPath outputs -Filter "WaveBench-v$($pkg.version)-Windows-x64-Offline-MCP-*.zip" |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+          if (-not $offlineZip) { throw 'Offline MCP archive was not created.' }
+          $verifyRoot = Join-Path $env:RUNNER_TEMP "verify-offline-$($pkg.version)"
+          if (Test-Path $verifyRoot) { Remove-Item -Recurse -Force $verifyRoot }
+          Expand-Archive -LiteralPath $offlineZip.FullName -DestinationPath $verifyRoot
+          $extracted = Get-ChildItem -LiteralPath $verifyRoot -Directory | Select-Object -First 1
+          & (Join-Path $extracted.FullName 'runtime\node.exe') (Join-Path $extracted.FullName 'app\setup.mjs')
+          if ($LASTEXITCODE -ne 0) { throw 'Offline MCP self-check failed.' }
       - name: Publish Release Assets
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $pkg = Get-Content -Raw package.json | ConvertFrom-Json
-          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { "v$($pkg.version)" }
-          $archive = Get-ChildItem -LiteralPath outputs -Filter "WaveBench-v$($pkg.version)-Windows-x64-*.zip" |
+          $ver = $pkg.version
+          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { "v$ver" }
+
+          $stdArchive = Get-ChildItem -LiteralPath outputs -Filter "WaveBench-v$ver-Windows-x64-*.zip" |
+            Where-Object { $_.Name -notlike '*Offline-MCP*' } |
             Sort-Object LastWriteTime -Descending |
             Select-Object -First 1
-          if (-not $archive) { throw 'Portable archive was not created.' }
+          if (-not $stdArchive) { throw 'Standard portable archive was not created.' }
 
-          $checksum = Join-Path outputs "$($archive.BaseName)-SHA256.txt"
-          $hash = (Get-FileHash -LiteralPath $archive.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $($archive.Name)" | Set-Content -LiteralPath $checksum -Encoding ascii
+          $rawOffline = Get-ChildItem -LiteralPath outputs -Filter "WaveBench-v$ver-Windows-x64-Offline-MCP-*.zip" |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+          if (-not $rawOffline) { throw 'Offline MCP archive was not created.' }
 
-          gh release create $tag $archive.FullName $checksum `
+          $offlineArchivePath = Join-Path outputs "WaveBench-v$ver-Windows-x64-Offline-MCP.zip"
+          Copy-Item -LiteralPath $rawOffline.FullName -Destination $offlineArchivePath -Force
+          $offlineArchive = Get-Item -LiteralPath $offlineArchivePath
+
+          $stdChecksum = Join-Path outputs "$($stdArchive.BaseName)-SHA256.txt"
+          $stdHash = (Get-FileHash -LiteralPath $stdArchive.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$stdHash  $($stdArchive.Name)" | Set-Content -LiteralPath $stdChecksum -Encoding ascii
+
+          $offChecksum = Join-Path outputs "WaveBench-v$ver-Windows-x64-Offline-MCP-SHA256.txt"
+          $offHash = (Get-FileHash -LiteralPath $offlineArchive.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$offHash  $($offlineArchive.Name)" | Set-Content -LiteralPath $offChecksum -Encoding ascii
+
+          $repo = $env:GITHUB_REPOSITORY
+          $offMb = [math]::Round($offlineArchive.Length / 1MB, 1)
+          $notes = @"
+          ## Windows x64 离线服务器版 · Offline MCP
+
+          [下载离线包 ($offMb MiB)](https://github.com/$repo/releases/download/$tag/$($offlineArchive.Name)) · [SHA-256 校验文件](https://github.com/$repo/releases/download/$tag/WaveBench-v$ver-Windows-x64-Offline-MCP-SHA256.txt) · [部署指南和 ADC 示例](https://github.com/$repo/blob/$tag/docs/MCP-GUIDE.md#offline-kit)
+
+          **用途**：在内网服务器或工作站上，用本地 AI Agent 生成、修改和校验时序图及寄存器位域图。输出可编辑 JSON 和矢量 SVG，可在随包编辑器中继续编辑。
+
+          **环境**：Windows x64，解压目录可写。AI 接入需要同机、支持本地 stdio MCP 的客户端。包内已含 Node.js、6 个绘图工具、离线网页和 ADC 示例，无需联网安装依赖。不含模型权重、推理服务或 Agent。
+
+          1. 完整解压文件名以 ``Offline-MCP.zip`` 结尾的附件，运行 ``01-Setup-MCP.cmd``。
+          2. 自检通过后，将 ``config/wavebench.json`` 或 ``config/wavebench.toml`` 合并到客户端配置，重新加载 MCP。生成的图保存在 ``work`` 目录。
+          3. 运行 ``02-Start-Editor.cmd``，在本机通过「文件 → 导入 JSON 文件」打开图纸。用 ``03-Stop-Editor.cmd`` 关闭服务。网页仅限本机访问（``127.0.0.1:43180``），不是远程 MCP 端点。
+
+          **标准桌面便携版**仍保留在下方附件中：[下载标准便携版 ZIP](https://github.com/$repo/releases/download/$tag/$($stdArchive.Name))（解压后双击 ``启动编辑器.cmd`` 或 ``生成MCP配置.cmd``，请勿混用两个版本的操作说明）。
+          "@
+          $notesFile = Join-Path outputs "release-notes-$tag.md"
+          Set-Content -LiteralPath $notesFile -Value $notes -Encoding utf8
+
+          gh release create $tag $stdArchive.FullName $stdChecksum $offlineArchive.FullName $offChecksum `
             --title "WaveBench $tag" `
+            --notes-file $notesFile `
             --generate-notes `
             --verify-tag

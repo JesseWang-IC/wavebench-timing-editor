@@ -88,7 +88,7 @@ type Props = {
 const VIEWBOX_WIDTH = 960;
 const PLOT_WIDTH = VIEWBOX_WIDTH - LABEL_WIDTH - RIGHT_PAD;
 
-type Brush = { pointer: number; origin: number; start: number; end: number; signalId?: string };
+type Brush = { pointer: number; origin: number; start: number; end: number; signalId?: string; button: 0 | 2 };
 
 type ActiveDrag =
   | {
@@ -249,15 +249,57 @@ export default function TimingCanvas({
 
   const wheelHandlerRef = useRef<(event: WheelEvent) => void>(() => {});
   wheelHandlerRef.current = (event: WheelEvent) => {
-    if (!(event.ctrlKey || event.metaKey || event.altKey)) return;
-    event.preventDefault();
-    if (brush || dragRef.current || event.deltaY === 0) return;
-    setClockTarget(null);
-    if (event.ctrlKey || event.metaKey) {
-      const step = event.deltaY < 0 ? 0.15 : -0.15;
-      onArtboardZoomChange(Number(Math.min(2.5, Math.max(0.6, artboardZoom + step)).toFixed(2)));
-    } else {
+    const vp = viewportRef.current;
+    if (!vp || brush || dragRef.current) return;
+    const isCtrl = event.ctrlKey || event.metaKey;
+    const isAlt = event.altKey;
+    const isShift = event.shiftKey;
+    const isTouchpadHoriz =
+      !isCtrl && !isAlt && !isShift
+      && Math.abs(event.deltaX) > Math.abs(event.deltaY)
+      && Math.abs(event.deltaX) > 2;
+
+    if (isCtrl) {
+      event.preventDefault();
+      if (event.deltaY === 0) return;
+      setClockTarget(null);
+      // Hover inside waveform plot area -> zoom local time axis; outside (desk / header / label col) -> zoom artboard.
+      const inSvg = Boolean(svgRef.current && svgRef.current.contains(event.target as Node));
+      const inPlotArea = inSvg && (() => {
+        const { svgX, svgY } = clientToSvg(event.clientX, event.clientY);
+        return svgX >= LABEL_WIDTH && svgX <= LABEL_WIDTH + PLOT_WIDTH && svgY >= 0 && svgY <= svgHeight;
+      })();
+      if (inPlotArea) {
+        handleTimeZoom(event.deltaY < 0 ? 0.8 : 1.25, clientXToTime(event.clientX, false), 'wheel');
+      } else {
+        const step = event.deltaY < 0 ? 0.15 : -0.15;
+        onArtboardZoomChange(Number(Math.min(2.5, Math.max(0.6, artboardZoom + step)).toFixed(2)));
+      }
+      return;
+    }
+
+    if (isAlt) {
+      event.preventDefault();
+      if (event.deltaY === 0) return;
+      setClockTarget(null);
       handleTimeZoom(event.deltaY < 0 ? 0.8 : 1.25, clientXToTime(event.clientX, false), 'wheel');
+      return;
+    }
+
+    if (isShift || isTouchpadHoriz) {
+      const rawDelta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+      if (rawDelta === 0) return;
+      if (span < doc.duration - 1e-9) {
+        event.preventDefault();
+        setClockTarget(null);
+        const frac = Math.min(0.35, Math.max(0.08, Math.abs(rawDelta) / 600));
+        const shift = Math.sign(rawDelta) * frac * span;
+        const nextStart = Math.max(0, Math.min(doc.duration - span, viewStart + shift));
+        onViewportChange(nextStart, nextStart + span, 'pan');
+      } else if (vp.scrollWidth > vp.clientWidth + 2) {
+        event.preventDefault();
+        vp.scrollLeft += rawDelta;
+      }
     }
   };
 
@@ -293,7 +335,7 @@ export default function TimingCanvas({
 
   const clockSignal = clockTarget
     ? visibleSignals.find(s => s.id === clockTarget.id && s.kind === 'clock' && !s.locked) : null;
-  const runs = clockSignal ? clockRuns(clockSignal, doc.duration) : [];
+  const runs = clockSignal && clockTarget ? clockRuns(clockSignal, doc.duration, clockTarget.at) : [];
   const runIndex = clockTarget ? runs.findIndex(r => clockTarget.at >= r.start && clockTarget.at < r.end) : -1;
   const clockSelection = clockTarget?.batch ?? runs[runIndex];
   const brushClock = brush?.signalId ? visibleSignals.find(s => s.id === brush.signalId) : null;
@@ -336,14 +378,29 @@ export default function TimingCanvas({
       startPan(event);
       return;
     }
-    if (event.button !== 0 || dragRef.current || brush || !event.isPrimary) return;
+    if (dragRef.current || brush || !event.isPrimary) return;
+
+    // R1: Right-click horizontal drag anywhere in the plot area box-zooms directly without switching tools.
+    if (event.button === 2 && !spacePressed) {
+      const { svgX } = clientToSvg(event.clientX, event.clientY);
+      if (svgX < LABEL_WIDTH || svgX > LABEL_WIDTH + PLOT_WIDTH) return;
+      event.stopPropagation();
+      event.preventDefault();
+      const start = clampTime(event.clientX);
+      setClockTarget(null);
+      setBrush({ pointer: event.pointerId, origin: event.clientX, start, end: start, button: 2 });
+      svgRef.current?.setPointerCapture(event.pointerId);
+      return;
+    }
+
+    if (event.button !== 0) return;
     const clock = tool === 'select' && event.shiftKey ? clockAt(event) : null;
     if (!clock && tool !== 'zoom') return;
     event.stopPropagation();
     event.preventDefault();
     const start = clampTime(event.clientX);
     setClockTarget(null);
-    setBrush({ pointer: event.pointerId, origin: event.clientX, start, end: start, signalId: clock?.id });
+    setBrush({ pointer: event.pointerId, origin: event.clientX, start, end: start, signalId: clock?.id, button: 0 });
     svgRef.current?.setPointerCapture(event.pointerId);
   };
 
@@ -362,12 +419,22 @@ export default function TimingCanvas({
       setClockTarget({ id: brushClock.id, at: batch.start, x: event.clientX, y: event.clientY, batch });
     } else {
       onViewportChange(brush.start, end);
-      onExitTool();
+      if (brush.button === 0) onExitTool();
     }
   };
 
   const openClock = (event: ReactMouseEvent<SVGSVGElement>) => {
-    if (tool !== 'select' || spacePressed || event.shiftKey || event.button !== 0) return;
+    if (spacePressed || event.button !== 0) return;
+    const { svgX, svgY } = clientToSvg(event.clientX, event.clientY);
+    // Double-click the top time ruler to reset back to full timeline range.
+    if (svgY >= 0 && svgY < 24 && svgX >= LABEL_WIDTH && svgX <= LABEL_WIDTH + PLOT_WIDTH) {
+      event.preventDefault();
+      event.stopPropagation();
+      onViewportChange(0, doc.duration);
+      onExitTool();
+      return;
+    }
+    if (tool !== 'select' || event.shiftKey) return;
     const clock = clockAt(event);
     if (!clock) return;
     event.preventDefault();
@@ -743,6 +810,7 @@ export default function TimingCanvas({
             aria-label="WaveBench 数字时序图画布"
             onPointerDownCapture={beginBrush}
             onDoubleClickCapture={openClock}
+            onContextMenu={(event) => event.preventDefault()}
             onPointerDown={handleSvgPointerDown}
             onPointerUpCapture={finishBrush}
             onPointerCancelCapture={() => setBrush(null)}
@@ -796,7 +864,7 @@ export default function TimingCanvas({
             const isSelected =
               (selection?.type === 'signal' || selection?.type === 'cell' || selection?.type === 'bit-segment')
               && selection.signalId === signal.id;
-            const clockEdges = signal.kind === 'clock' ? buildClockEdges(signal, doc.duration) : [];
+            const clockEdges = signal.kind === 'clock' ? buildClockEdges(signal, doc.duration, viewStart, viewEnd) : [];
             const dataSegments = signal.kind === 'data' ? buildDataSegments(signal, doc.duration, rowTop, toX, viewStart, viewEnd) : [];
             const bitGeom = signal.kind === 'bit' ? buildBitGeometry(signal, doc.duration, rowTop, toX, viewStart, viewEnd) : null;
 
@@ -822,6 +890,7 @@ export default function TimingCanvas({
                     <>
                       <path d={buildClockWavePath(clockEdges, doc.duration, rowTop, toX, viewStart, viewEnd)} className="wb-clock-path" />
                       {clockEdges.map((edge, eIdx) => {
+                        if (edge.key === 'seed') return null;
                         const ex = toX(edge.time);
                         if (ex < LABEL_WIDTH - 14 || ex > LABEL_WIDTH + PLOT_WIDTH + 14) return null;
                         const dir = signal.clockArrows?.[edge.key];
@@ -1184,7 +1253,7 @@ export default function TimingCanvas({
                   className="wb-cursor-label"
                   fill={cursorTextColor(cursor.color)}
                 >
-                  {cursor.name} {formatTime(cursor.time)} {uLabel}
+                  {cursor.name} {formatTime(cursor.time, span)} {uLabel}
                 </text>
               </g>
             );
@@ -1362,9 +1431,9 @@ export default function TimingCanvas({
         />
       )}
       <div className="wb-pan-rail" aria-label="时间轴缩放与平移条">
-        <div className="wb-pan-zoom-group" title="时间轴局部缩放（Alt+滚轮）">
+        <div className="wb-pan-zoom-group" title="波形区 Ctrl+滚轮缩放 · Shift+滚轮左右平移 · 右键横拖框选放大">
           <button type="button" className="wb-pan-zoom-btn" aria-pressed={tool === 'zoom'}
-            title="按 Z 后左键横拖，松开即放大" onClick={onZoomTool}>框选放大 Z</button>
+            title="右键横拖或按 Z 后左键横拖，松开即放大" onClick={onZoomTool}>框选放大 Z</button>
           <button type="button" className="wb-pan-zoom-btn" disabled={!canBackView}
             title="上个范围 (Shift + Z)" onClick={onBackView}>↶ 上个范围</button>
           <button type="button" className="wb-pan-zoom-btn" onClick={() => handleTimeZoom(1.333)}>时间 −</button>

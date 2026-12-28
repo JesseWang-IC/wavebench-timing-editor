@@ -166,11 +166,12 @@ export function buildExportSvg(doc: DiagramDocument, options: ExportOptions): st
 
     parts.push(`<g clip-path="url(#wb-plot-clip)">`);
     if (signal.kind === 'clock') {
-      const edges = buildClockEdges(signal, doc.duration);
+      const edges = buildClockEdges(signal, doc.duration, viewStart, viewEnd);
       const d = buildClockWavePath(edges, doc.duration, rowTop, toX, viewStart, viewEnd);
       parts.push(`<path d="${d}" fill="none" stroke="${palette.clock}" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />`);
       if (signal.clockArrows) {
         for (const edge of edges) {
+          if (edge.key === 'seed') continue;
           const dir = signal.clockArrows[edge.key];
           if (!dir) continue;
           const ex = toX(edge.time);
@@ -262,7 +263,7 @@ export function buildExportSvg(doc: DiagramDocument, options: ExportOptions): st
       parts.push(`<rect x="${mx}" y="${my}" width="${marker.markerWidth}" height="19" rx="3" fill="${cursor.color}" />`);
       parts.push(
         `<text x="${mx + marker.markerWidth / 2}" y="${my + 9.5}" text-anchor="middle" dominant-baseline="central" class="wb-cur" fill="${cursorTextColor(cursor.color)}">`
-          + `${escapeXml(cursor.name)} ${escapeXml(formatTime(cursor.time))} ${escapeXml(uLabel)}</text>`,
+          + `${escapeXml(cursor.name)} ${escapeXml(formatTime(cursor.time, span))} ${escapeXml(uLabel)}</text>`,
       );
     });
   }

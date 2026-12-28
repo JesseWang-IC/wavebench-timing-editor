@@ -18,7 +18,13 @@ async function integrity() {
   console.log('[1/4] 文件完整性通过：'+list.length+' 项，'+process.version+' / '+process.arch);
 }
 
-async function checkWeb() {
+async function readBuildVersion() {
+  const info = JSON.parse(await readFile(join(root, 'app', 'build-info.json'), 'utf8'));
+  assert(typeof info.version === 'string' && info.version.length > 0, 'Missing version in app/build-info.json');
+  return info.version;
+}
+
+async function checkWeb(expectedVersion) {
   const srv=await createWaveBenchServer({webRoot:join(root,'web'),token:randomBytes(32).toString('hex')});
   srv.listen(0,'127.0.0.1');
   await once(srv,'listening');
@@ -30,7 +36,7 @@ async function checkWeb() {
       return r.text();
     };
     const page=await request('/');
-    assert.match(page,/WaveBench v0\.8\.0/);
+    assert(page.includes('WaveBench v'+expectedVersion), 'HTML title mismatch for v'+expectedVersion);
     const paths=[...page.matchAll(/(?:src|href)="\.\/(assets\/[^"]+)"/g)].map(m=>m[1]);
     assert(paths.some(p=>p.endsWith('.js')) && paths.some(p=>p.endsWith('.css')));
     for (const p of paths) assert((await request('/'+p)).length>1000);
@@ -43,7 +49,7 @@ async function checkWeb() {
   }
 }
 
-async function checkMcp() {
+async function checkMcp(expectedVersion) {
   const dir=await mkdtemp(join(work,'check-'));
   const folder=slash(relative(work,dir))+'/';
   const calls=[];
@@ -87,7 +93,7 @@ async function checkMcp() {
     if(r.error || r.result?.isError)throw Error('MCP: '+(r.error?.message || r.result.content[0].text));
     results.set(r.id,r.id>2 ? JSON.parse(r.result.content[0].text) : r.result);
   }
-  assert.equal(results.get(1)?.serverInfo?.version,'0.8.0');
+  assert.equal(results.get(1)?.serverInfo?.version,expectedVersion);
   assert.equal(results.get(2).tools.length,6);
   assert.equal(results.get(5).valid,true);
   const testDoc=JSON.parse(await readFile(join(dir,'ADC.json'),'utf8'));
@@ -104,12 +110,13 @@ async function checkMcp() {
 }
 async function main() {
   assert(process.arch==='x64' && process.platform==='win32','请在 Windows x64 使用。');
+  const expectedVersion=await readBuildVersion();
   await integrity();
   await mkdir(work,{recursive:true});
   assert.equal((await realpath(work)).toLowerCase(),join(await realpath(root),'work').toLowerCase(),'请使用解压目录内的普通 work 目录');
   if (process.argv.includes('--mcp-only')) console.log('[2/4] 无界面模式，跳过网页测试。');
-  else await checkWeb();
-  await checkMcp();
+  else await checkWeb(expectedVersion);
+  await checkMcp(expectedVersion);
   const confDir=join(root,'config');
   await mkdir(confDir,{recursive:true});
   await writeFile(join(confDir,'wavebench.json'),JSON.stringify(config,null,2)+'\n','utf8');

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildClockEdges, clockRuns, clockRangeBetween, editClock, normalizeClockLevels, setClockArrow } from '../src/model/clock-edges.ts';
-import { getSignalEdgeTimes, visibleAnnotations } from '../src/model/annotations.ts';
+import { getSignalEdgeTimes, markFreeAnnotationEndpoints, visibleAnnotations } from '../src/model/annotations.ts';
+import { formatTime } from '../src/model/timing-cursors.ts';
 import { normalizeDocument } from '../src/model/normalize.ts';
 import { buildBitGeometry, buildClockWavePath, buildDataSegments, buildTicks, makeTimeMapper } from '../src/model/geometry.ts';
 import { createSerdesTemplate } from '../src/model/defaults.ts';
@@ -42,7 +43,7 @@ test('CLK batch: snap brush both directions, restore just a sub-range, reject in
   assert.deepEqual(edgeTimes(partial), [6,7]);
   assert.deepEqual(edit(partial,'reset',0).clockLevels,undefined);
   assert.deepEqual(edgeTimes(edit(clk,'high',0,16)), [0]);
-  assert.deepEqual(normalizeClockLevels({pre:1,r3:0,r5:1,f4:1,xxx:0,f3:'0',f2000:1}),{pre:1,r3:0,f4:1});
+  assert.deepEqual(normalizeClockLevels({pre:1,r3:0,r5:1,f4:1,xxx:0,f3:'0',f1000000:1}),{pre:1,r3:0,f4:1});
   const swapped = edit(edit(clk,'low',6,7),'high',7,10);
   const inverted = buildClockEdges(swapped,16).find(e => e.time === 7);
   assert.equal(inverted.key,'!f1');
@@ -116,4 +117,62 @@ test('Deep zoom: recenter clipped BUS labels and keep correct clock/bit polarity
   assert.equal(bit.segments[0].index,1);
   assert.equal(bit.segments[0].level,'1');
   assert.deepEqual(bit.transitions,[]);
+});
+
+test('CLK > 2000 cycles: editing and rendering at cycle 4000 stay exact', () => {
+  const longClk = { id: 'c5k', name: 'FAST_CLK', kind: 'clock', period: 1, high: 0.5, delay: 0 };
+  assert.deepEqual(clockRangeBetween(longClk, 5000, 4000.6, 4000.8), { start: 4000.5, end: 4001 });
+  const held = { ...longClk, clockLevels: editClock(longClk, 5000, 'high', 4000.6, 4000.8) };
+  assert.deepEqual(held.clockLevels, { f4000: 1 });
+  const merged = { ...longClk, clockLevels: editClock(longClk, 5000, 'right', 4000.7) };
+  assert.deepEqual(merged.clockLevels, { r4001: 0 });
+  const doc = createSerdesTemplate();
+  doc.duration = 5000;
+  doc.signals = [held];
+  doc.annotations = [];
+  doc.cursors = [];
+  const out = svg(doc, { viewStart: 4000, viewEnd: 4002 });
+  assert.match(out, /^<svg/);
+  // f4000 was forced high so clock stays high across 4000..4001.5 and only falls at 4001.5!
+  const edges = buildClockEdges(held, 5000, 4000, 4002).filter((e) => e.key !== 'seed' && e.time >= 4000 && e.time <= 4002);
+  assert.deepEqual(edges.map((e) => e.time), [4000, 4001.5, 4002]);
+});
+
+test('Annotations manually added on an already-merged CLK edge remain visible in canvas and SVG', () => {
+  const doc = createSerdesTemplate();
+  const mergedClk = edit(clk, 'right', 4); // suppresses edge at t=6 and t=7
+  doc.duration = 16;
+  doc.signals = [mergedClk];
+  const manualAnn = markFreeAnnotationEndpoints({
+    id: 'manual-1',
+    kind: 'dimension',
+    fromSignalId: 'a',
+    fromTime: 6,
+    toSignalId: 'a',
+    toTime: 10,
+    label: 't_manual',
+    showDelta: true,
+    color: '#0f62fe',
+  }, doc.signals, doc.duration);
+  assert.equal(manualAnn.freeFrom, true);
+  doc.annotations = [manualAnn];
+  const saved = normalizeDocument(JSON.parse(JSON.stringify(doc)));
+  assert.equal(saved.annotations[0].freeFrom, true);
+  assert.deepEqual(visibleAnnotations(saved.annotations, saved.signals, 16).map((a) => a.label), ['t_manual']);
+  assert.match(svg(saved), /manual/);
+});
+
+test('Deep zoom cursor precision distinguishes 4 ns and 4.0001 ns cleanly', () => {
+  assert.equal(formatTime(4, 0.002), '4');
+  assert.equal(formatTime(4.0001, 0.002), '4.0001');
+  assert.equal(formatTime(4.000001, 0.0001), '4.000001');
+  const doc = createSerdesTemplate();
+  doc.cursors = [
+    { id: 'c1', name: 'A', time: 4, color: '#0f62fe' },
+    { id: 'c2', name: 'B', time: 4.0001, color: '#d9480f' },
+  ];
+  doc.cursorPair = ['c1', 'c2'];
+  const out = svg(doc, { includeCursors: true, viewStart: 3.999, viewEnd: 4.001 });
+  assert.match(out, /A 4 ns/);
+  assert.match(out, /B 4\.0001 ns/);
 });

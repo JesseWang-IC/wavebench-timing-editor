@@ -56,6 +56,7 @@ type Props = {
   // Timing-specific ribbon controls
   cursorState?: CursorState;
   selectedCursorId?: string | null;
+  viewSpan?: number;
   // Bitfield-specific ribbon controls
   bitfieldTotalBits?: number;
   bitfieldMsbLeft?: boolean;
@@ -107,6 +108,7 @@ export default function TopToolbar({
   showGrid,
   cursorState,
   selectedCursorId,
+  viewSpan,
   bitfieldTotalBits = 32,
   bitfieldMsbLeft = true,
   bitfieldShowAttr = true,
@@ -280,7 +282,7 @@ export default function TopToolbar({
           >
             {theme === 'light' ? <MoonIcon size={13} /> : <SunIcon size={13} />}
           </button>
-          <span className="wb-count" style={{ paddingLeft: 4 }}>v0.8.0</span>
+          <span className="wb-count" style={{ paddingLeft: 4 }}>v0.8.1</span>
         </div>
       </div>
 
@@ -365,7 +367,7 @@ export default function TopToolbar({
                     onClick={() => onSelectCursor(c.id)}
                   >
                     <span className="wb-cursor-dot" style={{ backgroundColor: c.color }} />
-                    <span>{c.name} {formatTime(c.time)}{uLabel}</span>
+                    <span>{c.name} {formatTime(c.time, viewSpan)}{uLabel}</span>
                     <button
                       type="button"
                       className="wb-cursor-chip-del"
@@ -399,7 +401,7 @@ export default function TopToolbar({
                   </select>
                 )}
                 <span className="wb-delta-pill">
-                  Δt = {delta === null ? '—' : `${formatTime(delta)} ${uLabel}`}
+                  Δt = {delta === null ? '—' : `${formatTime(delta, viewSpan)} ${uLabel}`}
                   {freq ? ` · ${freq}` : ''}
                 </span>
               </div>

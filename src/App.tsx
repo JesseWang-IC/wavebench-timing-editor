@@ -19,6 +19,7 @@ import {
   type BitfieldDocument,
   type BitfieldField,
 } from './model/bitfield.ts';
+import { markFreeAnnotationEndpoints } from './model/annotations.ts';
 import { clampClockHigh, editClock, setClockArrow } from './model/clock-edges.ts';
 import { moveView, previousView, timeWindow, viewLabel, type TimeRange, type TimeView, type ViewAction } from './model/time-view.ts';
 import {
@@ -736,6 +737,7 @@ export default function App() {
             : undefined
         }
         selectedCursorId={selection?.type === 'cursor' ? selection.cursorId : null}
+        viewSpan={activeTimingDoc ? viewEnd - viewStart : undefined}
         bitfieldTotalBits={activeBitfieldDoc?.totalBits}
         bitfieldMsbLeft={activeBitfieldDoc?.msbLeft}
         bitfieldShowAttr={activeBitfieldDoc?.showAttrRow}
@@ -964,7 +966,13 @@ export default function App() {
                 }
                 onAnnotationCreate={(ann: Omit<TimingAnnotation, 'id'>) => {
                   const id = `ann-${crypto.randomUUID().slice(0, 8)}`;
-                  updateActiveTiming((prev) => ({ ...prev, annotations: [...prev.annotations, { ...ann, id }] }));
+                  updateActiveTiming((prev) => ({
+                    ...prev,
+                    annotations: [
+                      ...prev.annotations,
+                      markFreeAnnotationEndpoints({ ...ann, id }, prev.signals, prev.duration),
+                    ],
+                  }));
                   setSelection({ type: 'annotation', annotationId: id });
                   setTool('select');
                   notify('已添加时序标注，可在右侧面板微调文字或拖动偏移');
@@ -1082,7 +1090,22 @@ export default function App() {
               onUpdateAnnotation={(id, patch) =>
                 updateActiveTiming((prev) => ({
                   ...prev,
-                  annotations: prev.annotations.map((a) => (a.id === id ? { ...a, ...patch } : a)),
+                  annotations: prev.annotations.map((a) => {
+                    if (a.id !== id) return a;
+                    const updated = { ...a, ...patch };
+                    if (patch.fromTime !== undefined || patch.toTime !== undefined) {
+                      return markFreeAnnotationEndpoints(
+                        {
+                          ...updated,
+                          freeFrom: patch.fromTime !== undefined ? undefined : updated.freeFrom,
+                          freeTo: patch.toTime !== undefined ? undefined : updated.freeTo,
+                        },
+                        prev.signals,
+                        prev.duration,
+                      );
+                    }
+                    return updated;
+                  }),
                 }))
               }
               onDeleteAnnotation={(id) => {
@@ -1194,7 +1217,7 @@ export default function App() {
           </span>
           {delta !== null && (
             <span>
-              · Δt = {formatTime(delta)} {uLabel}
+              · Δt = {formatTime(delta, viewEnd - viewStart)} {uLabel}
               {freq ? ` (${freq})` : ''}
             </span>
           )}
@@ -1374,9 +1397,10 @@ export default function App() {
             </div>
             <div className="wb-modal-body" style={{ fontSize: 12, gap: 6 }}>
               <div><strong>V / B / D / A / C / G</strong>：切换 选择 / 画位 / 时序标注 / 因果箭头 / 标尺 / 断层</div>
-              <div><strong>Ctrl + 滚轮 / + / − / 0</strong>：整体等比放大、缩小或重置画板为 100%</div>
-              <div><strong>Z + 左键横拖</strong>：框选放大；<strong>Shift + Z</strong>：上个范围；<strong>F</strong>：全程；<strong>Esc</strong>：取消</div>
-              <div><strong>Alt + 滚轮</strong>：以鼠标为中心缩放时间；<strong>中键 / 空格 + 拖动</strong>：平移</div>
+              <div><strong>Ctrl + 滚轮</strong>：鼠标在波形区内缩放局部时间轴；移到画布外或标题栏缩放整体画板</div>
+              <div><strong>Shift + 滚轮</strong>：左右平移时间轴（兼容触摸板横滑、中键 / 空格 + 拖动）</div>
+              <div><strong>右键横拖 / Z + 左键横拖</strong>：框选放大；<strong>Shift + Z</strong>：上个范围；<strong>双击顶部刻度尺 / F</strong>：全程；<strong>Esc</strong>：取消</div>
+              <div><strong>Alt + 滚轮</strong>：同样支持以鼠标为中心缩放局部时间轴；<strong>+ / − / 0</strong>：缩放或重置画板</div>
               <div><strong>CLK</strong>：双击水平段合并或拆分；<strong>Shift + 横拖</strong>：批量保持高、低电平或恢复周期</div>
               <div><strong>BIT</strong>：选中信号，在右侧「跳变沿样式」切换直沿 / 斜沿</div>
               <div><strong>Ctrl + Z / Ctrl + Y</strong>：撤销与重做（最多 60 步）</div>

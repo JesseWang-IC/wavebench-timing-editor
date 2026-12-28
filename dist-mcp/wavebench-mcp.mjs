@@ -9,6 +9,498 @@ import { fileURLToPath } from "node:url";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
+// src/model/clock-edges.ts
+function isSlotKey(key) {
+  return /^[rf](0|[1-9]\d{0,5})$/.test(key) ? Number(key.slice(1)) < 1e6 : !1;
+}
+function isClockEdgeKey(key) {
+  return key === "pre" || isSlotKey(key.startsWith("!") ? key.slice(1) : key);
+}
+function normalizeClockLevels(value) {
+  if (!value || typeof value != "object" || Array.isArray(value)) return;
+  let levels = {};
+  for (let [key, level] of Object.entries(value))
+    (key === "pre" || isSlotKey(key)) && (level === 0 || level === 1) && level !== (key.startsWith("r") ? 1 : 0) && (levels[key] = level);
+  return Object.keys(levels).length ? levels : void 0;
+}
+function normalizeClockArrows(value) {
+  if (!value || typeof value != "object" || Array.isArray(value)) return;
+  let entries = Object.entries(value).filter(
+    (entry) => isClockEdgeKey(entry[0]) && (entry[1] === "up" || entry[1] === "down")
+  );
+  return entries.length ? Object.fromEntries(entries) : void 0;
+}
+function clampClockHigh(high, period) {
+  if (!Number.isFinite(period) || period <= 0) return 1;
+  let minHigh = Math.min(period * 0.05, 1e-4), maxHigh = period * 0.9999, safeHigh = Number.isFinite(high) && high > 0 ? high : period / 2;
+  return Math.min(maxHigh, Math.max(minHigh, safeHigh));
+}
+function isValidClock(signal, duration) {
+  return [signal.delay, signal.period, signal.high, duration].every(Number.isFinite) && signal.period > 0 && signal.high > 0 && signal.delay >= 0 && duration > 0;
+}
+function cycleBoundsForWindow(signal, duration, windowStart, windowEnd, maxCycles = 1e6) {
+  let effectiveHigh = Math.min(signal.high, signal.period * 0.999999), maxByDuration = Math.floor((duration + 1e-9 - signal.delay) / signal.period);
+  if (maxByDuration < 0) return { startCycle: 0, endCycle: -1, effectiveHigh };
+  let startCycle = Math.max(0, Math.floor((windowStart - signal.delay) / signal.period) - 1), endCycle = Math.min(999999, maxByDuration, Math.ceil((windowEnd - signal.delay) / signal.period) + 1);
+  return endCycle - startCycle + 1 > maxCycles && (endCycle = startCycle + maxCycles - 1), { startCycle, endCycle, effectiveHigh };
+}
+function periodicEdgesWindow(signal, duration, windowStart, windowEnd, maxCycles = 1e6) {
+  if (!isValidClock(signal, duration))
+    return { transitions: [], startCycle: 0, effectiveHigh: 0 };
+  let { startCycle, endCycle, effectiveHigh } = cycleBoundsForWindow(
+    signal,
+    duration,
+    windowStart,
+    windowEnd,
+    maxCycles
+  ), transitions = [], hasFall = effectiveHigh < signal.period - 1e-9;
+  for (let cycle = startCycle; cycle <= endCycle; cycle += 1) {
+    let rise = signal.delay + cycle * signal.period;
+    if (rise > duration + 1e-9) break;
+    let rTime = Math.min(duration, Number(rise.toFixed(9)));
+    if (transitions.push({ key: `r${cycle}`, cycle, time: rTime, level: 1 }), hasFall) {
+      let fall = rise + effectiveHigh;
+      if (fall <= duration + 1e-9) {
+        let fTime = Math.min(duration, Number(fall.toFixed(9)));
+        fTime > rTime + 1e-9 && transitions.push({ key: `f${cycle}`, cycle, time: fTime, level: 0 });
+      }
+    }
+  }
+  return { transitions, startCycle, effectiveHigh };
+}
+function buildClockEdges(signal, duration, windowStart = 0, windowEnd = duration) {
+  let { transitions, startCycle, effectiveHigh } = periodicEdgesWindow(
+    signal,
+    duration,
+    windowStart,
+    windowEnd,
+    8e3
+  ), overrides = signal.clockLevels, hasFall = effectiveHigh < signal.period - 1e-9, entryLevel = 0;
+  if (startCycle > 0) {
+    let prevKey = hasFall ? `f${startCycle - 1}` : `r${startCycle - 1}`, prevDefault = hasFall ? 0 : 1;
+    entryLevel = overrides?.[prevKey] ?? prevDefault;
+  }
+  if (overrides) {
+    startCycle === 0 && signal.delay > 0 && overrides.pre === 1 && duration > 0 && transitions.unshift({ key: "pre", time: 0, cycle: -1, level: 1 });
+    for (let edge of transitions) {
+      let override = overrides[edge.key];
+      override !== void 0 && override !== edge.level && (edge.level = override, edge.key = "!" + edge.key);
+    }
+  }
+  let result = [], level = entryLevel;
+  if (startCycle > 0 && entryLevel === 1) {
+    let prevTime = Math.max(
+      0,
+      Number((signal.delay + (startCycle - 1) * signal.period + (hasFall ? effectiveHigh : 0)).toFixed(9))
+    );
+    result.push({ key: "seed", cycle: startCycle - 1, time: prevTime, level: 1 });
+  }
+  for (let edge of transitions)
+    edge.level !== level && (level = edge.level, result.push(edge));
+  return result;
+}
+function isSuppressedClockEdge(signal, duration, time) {
+  if (!signal.clockLevels || !isValidClock(signal, duration)) return !1;
+  let lo = Math.max(0, time - signal.period * 1.5), hi = Math.min(duration, time + signal.period * 1.5);
+  return buildClockEdges({ ...signal, clockLevels: void 0 }, duration, lo, hi).some((e) => e.key !== "seed" && Math.abs(e.time - time) <= 1e-9) ? !buildClockEdges(signal, duration, lo, hi).some((e) => e.key !== "seed" && Math.abs(e.time - time) <= 1e-9) : !1;
+}
+function clockSlotsInRange(signal, duration, rangeStart, rangeEnd) {
+  if (!isValidClock(signal, duration)) return [];
+  let { transitions, startCycle } = periodicEdgesWindow(signal, duration, rangeStart, rangeEnd, 1e6), edges = transitions.slice();
+  startCycle === 0 && signal.delay > 0 && edges.unshift({ key: "pre", time: 0, cycle: -1, level: 0 });
+  let lastEdge = edges[edges.length - 1], nextCycleRise = lastEdge ? Math.min(duration, Number((signal.delay + (lastEdge.cycle + 1) * signal.period).toFixed(9))) : duration, slots = [];
+  for (let i = 0; i < edges.length; i += 1) {
+    let edge = edges[i], end = edges[i + 1]?.time ?? Math.min(duration, Math.max(edge.time, nextCycleRise));
+    end <= edge.time || slots.push({
+      key: edge.key,
+      start: edge.time,
+      end,
+      original: edge.level,
+      level: signal.clockLevels?.[edge.key] ?? edge.level
+    });
+  }
+  return slots;
+}
+function runsFromSlots(slots) {
+  let runs = [];
+  for (let slot of slots) {
+    let prev = runs[runs.length - 1];
+    prev && prev.level === slot.level ? (prev.end = slot.end, prev.modified ||= slot.original !== slot.level) : runs.push({ start: slot.start, end: slot.end, level: slot.level, modified: slot.original !== slot.level });
+  }
+  return runs;
+}
+function clockRuns(signal, duration, focusTime) {
+  if (!isValidClock(signal, duration)) return [];
+  if (focusTime === void 0)
+    return runsFromSlots(clockSlotsInRange(signal, duration, 0, duration));
+  let pad = signal.period * 4;
+  for (; ; ) {
+    let lo = Math.max(0, focusTime - pad), hi = Math.min(duration, focusTime + pad), runs = runsFromSlots(clockSlotsInRange(signal, duration, lo, hi)), idx = runs.findIndex((r) => r.start <= focusTime && focusTime < r.end), needLeft = lo > 0 && idx < 3, needRight = hi < duration && (idx < 0 || idx + 3 >= runs.length);
+    if (!needLeft && !needRight || lo === 0 && hi === duration)
+      return runs;
+    pad *= 2;
+  }
+}
+function editClock(signal, duration, edit, at, until = at) {
+  if (edit === "reset") return;
+  let start = Math.min(at, until), end = Math.max(at, until), value = edit === "high" ? 1 : edit === "low" ? 0 : void 0;
+  if (edit === "left" || edit === "right" || edit === "split") {
+    let runs = clockRuns(signal, duration, at), index = runs.findIndex((run2) => run2.start <= at && at < run2.end), run = runs[index];
+    if (!run) return signal.clockLevels;
+    let other = runs[index + (edit === "left" ? -2 : edit === "right" ? 2 : 0)];
+    if (!other) return signal.clockLevels;
+    start = Math.min(run.start, other.start), end = Math.max(run.end, other.end), edit !== "split" && (value = run.level);
+  }
+  let next = { ...signal.clockLevels };
+  for (let slot of clockSlotsInRange(signal, duration, start, end))
+    slot.end <= start + 1e-9 || slot.start >= end - 1e-9 || (value === void 0 || value === slot.original ? delete next[slot.key] : next[slot.key] = value);
+  return normalizeClockLevels(next);
+}
+function buildClockArrowPath(direction) {
+  return direction === "up" ? "M -3.2 11.5 L 0 2.5 L 3.2 11.5 C 1 10.4 -1 10.4 -3.2 11.5 Z" : "M -3.2 8.5 L 0 17.5 L 3.2 8.5 C 1 9.6 -1 9.6 -3.2 8.5 Z";
+}
+
+// src/model/data-cells.ts
+var DATA_CELL_COLORS = [
+  { name: "\u84DD", value: "#1f77b4", fillLight: "#d4ecff", fillDark: "#1b3552" },
+  { name: "\u7EFF", value: "#2a8f4c", fillLight: "#d5f7d0", fillDark: "#1a3a26" },
+  { name: "\u7EA2", value: "#cc3b3b", fillLight: "#fad8d7", fillDark: "#472124" },
+  { name: "\u7D2B", value: "#7442b8", fillLight: "#efd8fc", fillDark: "#36234d" },
+  { name: "\u9EC4", value: "#c96a12", fillLight: "#fff3ba", fillDark: "#453618" },
+  { name: "\u767D", value: "#1a202c", fillLight: "#ffffff", fillDark: "#1c222d" }
+];
+function getDataCellFill(color, theme) {
+  let lower = color.toLowerCase(), preset = DATA_CELL_COLORS.find((opt) => opt.value === lower);
+  return preset ? theme === "dark" ? preset.fillDark : preset.fillLight : theme === "dark" ? "#1c222d" : "#ffffff";
+}
+var LEGACY_PALETTE = {
+  "#2f9e44": "#2a8f4c",
+  "#d64545": "#cc3b3b",
+  "#1f92c9": "#1f77b4",
+  "#7b42b6": "#7442b8",
+  "#111111": "#1a202c"
+}, VALID_HEX = /^#[0-9a-f]{6}$/i, LEGACY_DOUT_LABELS = [
+  "D0\u208B\u2081",
+  "D1\u208B\u2081",
+  "D2\u208B\u2081",
+  "D3\u208B\u2081",
+  "D0\u2080",
+  "D1\u2080",
+  "D2\u2080",
+  "D3\u2080",
+  "D0\u2081",
+  "D1\u2081",
+  "D2\u2081",
+  "D3\u2081",
+  "D0\u2082",
+  "D1\u2082",
+  "D2\u2082",
+  "D3\u2082"
+];
+function isCellIndex(key) {
+  return /^(0|[1-9]\d{0,3})$/.test(key) && Number(key) < 2002;
+}
+function normalizeHexColor(color) {
+  if (typeof color != "string") return null;
+  let lower = color.toLowerCase();
+  return LEGACY_PALETTE[lower] ? LEGACY_PALETTE[lower] : VALID_HEX.test(lower) ? lower : null;
+}
+function isDataCellKind(value) {
+  return value === "data" || value === "X" || value === "Z";
+}
+function normalizeCellColors(value) {
+  if (!value) return;
+  let entries = [];
+  if (Array.isArray(value))
+    value.forEach((item, index) => {
+      if (index >= 2002) return;
+      let hex = normalizeHexColor(item);
+      hex && entries.push([String(index), hex]);
+    });
+  else if (typeof value == "object")
+    for (let [key, item] of Object.entries(value)) {
+      if (!isCellIndex(key)) continue;
+      let hex = normalizeHexColor(item);
+      hex && entries.push([key, hex]);
+    }
+  return entries.length ? Object.fromEntries(entries) : void 0;
+}
+function normalizeCellLabels(value) {
+  if (!value || typeof value != "object" || Array.isArray(value)) return;
+  let entries = Object.entries(value).filter(
+    (entry) => isCellIndex(entry[0]) && typeof entry[1] == "string"
+  );
+  return entries.length ? Object.fromEntries(entries) : void 0;
+}
+function normalizeCellKinds(value) {
+  if (!value || typeof value != "object" || Array.isArray(value)) return;
+  let entries = Object.entries(value).filter(
+    (entry) => isCellIndex(entry[0]) && isDataCellKind(entry[1])
+  );
+  return entries.length ? Object.fromEntries(entries) : void 0;
+}
+function normalizeCellGroups(value) {
+  if (!Array.isArray(value)) return;
+  let candidates = [];
+  for (let item of value) {
+    if (!item || typeof item != "object") continue;
+    let group = item, color = normalizeHexColor(group.color);
+    !Number.isInteger(group.start) || !Number.isInteger(group.end) || group.start < 0 || group.end > 2002 || group.end - group.start < 2 || typeof group.label != "string" || !color || candidates.push({
+      start: group.start,
+      end: group.end,
+      label: group.label,
+      color,
+      cellKind: isDataCellKind(group.cellKind) ? group.cellKind : "data"
+    });
+  }
+  candidates.sort((a, b) => a.start - b.start || a.end - b.end);
+  let groups = candidates.reduce((accepted, group) => ((!accepted.length || group.start >= accepted[accepted.length - 1].end) && accepted.push(group), accepted), []);
+  return groups.length ? groups : void 0;
+}
+function getCellGroup(signal, index) {
+  return signal.cellGroups?.find((group) => group.start === index);
+}
+function buildDataCellRuns(signal, count) {
+  let groups = normalizeCellGroups(signal.cellGroups) ?? [], result = [];
+  for (let index = 0; index < count; ) {
+    let group = groups.find((candidate) => candidate.start === index);
+    if (group) {
+      let end = Math.min(count, group.end);
+      result.push({ start: index, end, merged: group.end - group.start > 1 }), index = end;
+    } else
+      result.push({ start: index, end: index + 1, merged: !1 }), index += 1;
+  }
+  return result;
+}
+function getDataCellLabel(signal, index) {
+  let group = getCellGroup(signal, index);
+  if (group) return group.label;
+  if (signal.cellLabels && Object.hasOwn(signal.cellLabels, index)) return signal.cellLabels[index];
+  let legacy = signal.labels?.[index] ?? "";
+  return signal.id === "dout" && legacy === LEGACY_DOUT_LABELS[index] ? "" : legacy;
+}
+function getDataCellColor(signal, index) {
+  let group = getCellGroup(signal, index);
+  if (group) return group.color;
+  if (Array.isArray(signal.cellColors)) {
+    let legacy = normalizeHexColor(signal.cellColors[index]);
+    if (legacy) return legacy;
+  } else if (signal.cellColors && Object.hasOwn(signal.cellColors, index)) {
+    let hex = normalizeHexColor(signal.cellColors[index]);
+    if (hex) return hex;
+  }
+  return signal.color;
+}
+function getDataCellKind(signal, index) {
+  let group = getCellGroup(signal, index);
+  return group ? group.cellKind ?? "data" : signal.cellKinds?.[index] ?? "data";
+}
+function buildDataBoundaries(signal, duration) {
+  let boundaries = [0];
+  signal.delay > 0 && signal.delay < duration && boundaries.push(signal.delay);
+  let count = 0;
+  for (let boundary = signal.delay > 0 ? signal.delay + signal.period : signal.period; boundary < duration - 1e-9 && count < 2e3; boundary += signal.period, count += 1)
+    boundaries.push(Number(boundary.toFixed(9)));
+  return boundaries.push(duration), boundaries;
+}
+
+// src/model/logic-signal.ts
+function isBitLevel(value) {
+  return value === "0" || value === "1" || value === "X" || value === "Z";
+}
+function normalizeBitTransitions(value, duration) {
+  let maxTime = Number.isFinite(duration) && duration > 0 ? duration : 32;
+  if (!Array.isArray(value) || value.length === 0)
+    return [{ time: 0, level: "0" }];
+  let valid = [];
+  for (let item of value) {
+    if (!item || typeof item != "object") continue;
+    let candidate = item;
+    if (typeof candidate.time != "number" || !Number.isFinite(candidate.time) || !isBitLevel(candidate.level)) continue;
+    let clamped = Number(Math.min(maxTime, Math.max(0, candidate.time)).toFixed(9));
+    valid.push({ time: clamped, level: candidate.level });
+  }
+  if (!valid.length) return [{ time: 0, level: "0" }];
+  valid.sort((a, b) => a.time - b.time);
+  let dedupByTime = [];
+  for (let entry of valid)
+    dedupByTime.length && Math.abs(dedupByTime[dedupByTime.length - 1].time - entry.time) < 1e-9 ? dedupByTime[dedupByTime.length - 1] = entry : dedupByTime.push(entry);
+  dedupByTime[0].time > 0 ? dedupByTime.unshift({ time: 0, level: "0" }) : dedupByTime[0].time = 0;
+  let coalesced = [dedupByTime[0]];
+  for (let i = 1; i < dedupByTime.length; i += 1) {
+    let prev = coalesced[coalesced.length - 1], curr = dedupByTime[i];
+    curr.time >= maxTime - 1e-9 || curr.level !== prev.level && coalesced.push(curr);
+  }
+  return coalesced;
+}
+function buildBitSegments(transitions, duration) {
+  let safe = normalizeBitTransitions(transitions, duration), result = [];
+  for (let i = 0; i < safe.length; i += 1) {
+    let start = safe[i].time, end = i + 1 < safe.length ? safe[i + 1].time : duration;
+    end <= start + 1e-9 || result.push({ index: i, start, end, level: safe[i].level });
+  }
+  return result;
+}
+
+// src/model/types.ts
+var TIME_UNITS = [
+  { value: "ps", label: "ps", secondsPerUnit: 1e-12 },
+  { value: "ns", label: "ns", secondsPerUnit: 1e-9 },
+  { value: "us", label: "\u03BCs", secondsPerUnit: 1e-6 },
+  { value: "ms", label: "ms", secondsPerUnit: 1e-3 },
+  { value: "UI", label: "UI", secondsPerUnit: null },
+  { value: "cyc", label: "cyc", secondsPerUnit: null }
+];
+function unitLabel(unit) {
+  return TIME_UNITS.find((u) => u.value === unit)?.label ?? unit;
+}
+
+// src/model/timing-cursors.ts
+var COLORS = ["#0f62fe", "#d9480f", "#2a8f4c", "#7442b8", "#b45309", "#1f2937"], clamp = (value, duration) => Math.min(duration, Math.max(0, value)), finite = (value) => typeof value == "number" && Number.isFinite(value), validColor = (value) => typeof value == "string" && /^#[0-9a-f]{6}$/i.test(value);
+function cursorName(index) {
+  let name = "";
+  for (let value = index + 1; value > 0; value = Math.floor((value - 1) / 26))
+    name = String.fromCharCode(65 + (value - 1) % 26) + name;
+  return name;
+}
+function resolveCursorPair(cursors, value) {
+  let pair = Array.isArray(value) ? value : [], ids = new Set(cursors.map((cursor) => cursor.id)), first = typeof pair[0] == "string" && ids.has(pair[0]) ? pair[0] : null, second = typeof pair[1] == "string" && ids.has(pair[1]) && pair[1] !== first ? pair[1] : null, a = first ?? cursors.find((cursor) => cursor.id !== second)?.id ?? null, b = second ?? cursors.find((cursor) => cursor.id !== a)?.id ?? null;
+  return [a, b];
+}
+function normalizeCursorState(value, duration) {
+  let source = value && typeof value == "object" ? value : {}, range = finite(duration) && duration > 0 ? duration : 32, cursors;
+  if (Array.isArray(source.cursors)) {
+    let ids = /* @__PURE__ */ new Set(), names = /* @__PURE__ */ new Set();
+    cursors = source.cursors.flatMap((item, index) => {
+      if (!item || typeof item != "object") return [];
+      let rec = item;
+      if (!finite(rec.time)) return [];
+      let id = typeof rec.id == "string" && rec.id.length > 0 && rec.id.length <= 120 ? rec.id : `cursor-${index}`;
+      for (; ids.has(id); ) id = `${id}-${index}`;
+      ids.add(id);
+      let name = typeof rec.name == "string" && /^[A-Z]{1,6}$/.test(rec.name) ? rec.name : cursorName(index);
+      for (let next = 0; names.has(name); next += 1) name = cursorName(next);
+      return names.add(name), [
+        {
+          id,
+          name,
+          time: clamp(rec.time, range),
+          color: validColor(rec.color) ? rec.color.toLowerCase() : COLORS[index % COLORS.length]
+        }
+      ];
+    });
+  } else {
+    let a = finite(source.cursorTime) ? clamp(source.cursorTime, range) : range / 2, defaultB = a + range / 4 <= range ? a + range / 4 : Math.max(0, a - range / 4);
+    cursors = [
+      { id: "cursor-a", name: "A", time: a, color: COLORS[0] },
+      {
+        id: "cursor-b",
+        name: "B",
+        time: finite(source.cursorTime2) ? clamp(source.cursorTime2, range) : defaultB,
+        color: COLORS[1]
+      }
+    ];
+  }
+  return { cursors, cursorPair: resolveCursorPair(cursors, source.cursorPair) };
+}
+function serializeCursorState(state) {
+  return {
+    cursors: state.cursors.map((cursor) => ({ ...cursor })),
+    cursorPair: [...state.cursorPair],
+    cursorTime: state.cursors[0]?.time ?? 0,
+    cursorTime2: state.cursors[1]?.time ?? state.cursors[0]?.time ?? 0
+  };
+}
+function cursorTextColor(color) {
+  let rgb = [1, 3, 5].map((start) => parseInt(color.slice(start, start + 2), 16) / 255).map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+  return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722 > 0.179 ? "#111111" : "#ffffff";
+}
+function formatTime(value, viewSpan) {
+  if (Math.abs(value) < 1e-12) return "0";
+  if (Number.isInteger(value)) return `${value}`;
+  let absolute = Math.abs(value), basePrecision = absolute > 0 && absolute < 0.01 ? 6 : absolute < 1 ? 5 : 4, spanPrecision = typeof viewSpan == "number" && Number.isFinite(viewSpan) && viewSpan > 0 ? Math.min(9, Math.max(3, 3 - Math.floor(Math.log10(Math.max(1e-9, viewSpan))))) : 0, precision = Math.max(basePrecision, spanPrecision);
+  return value.toFixed(precision).replace(/0+$/, "").replace(/\.$/, "");
+}
+function layoutCursorMarkers(cursors, viewStart, viewEnd, left, width, unitText = "ns") {
+  let span = Math.max(1e-9, viewEnd - viewStart), lanes = [];
+  return { markers: cursors.map((cursor, index) => {
+    let text = `${cursor.name} ${formatTime(cursor.time, span)} ${unitText}`, markerWidth = Math.max(76, text.length * 6.8 + 14), x = left + (cursor.time - viewStart) / span * width, visible = cursor.time >= viewStart - 1e-9 && cursor.time <= viewEnd + 1e-9, side = index % 2 === 0 ? "left" : "right", start = Math.max(left, Math.min(left + width - markerWidth, side === "left" ? x - markerWidth : x)), end = start + markerWidth, lane = 0;
+    return visible && (lane = lanes.findIndex((occupied) => occupied.every((entry) => end + 4 <= entry.start || start >= entry.end + 4)), lane < 0 && (lane = lanes.length, lanes.push([])), lanes[lane].push({ start, end })), { id: cursor.id, lane, markerWidth, side, x, visible };
+  }), laneCount: Math.max(1, lanes.length) };
+}
+
+// src/model/annotations.ts
+var VALID_HEX2 = /^#[0-9a-f]{6}$/i;
+function markFreeAnnotationEndpoints(ann, signals, duration) {
+  let fromSignal = signals.find((s) => s.id === ann.fromSignalId), toSignal = signals.find((s) => s.id === ann.toSignalId), freeFrom = ann.freeFrom || !!(fromSignal?.kind === "clock" && isSuppressedClockEdge(fromSignal, duration, ann.fromTime)), freeTo = ann.freeTo || !!(toSignal?.kind === "clock" && isSuppressedClockEdge(toSignal, duration, ann.toTime));
+  return {
+    ...ann,
+    ...freeFrom ? { freeFrom: !0 } : { freeFrom: void 0 },
+    ...freeTo ? { freeTo: !0 } : { freeTo: void 0 }
+  };
+}
+function visibleAnnotations(annotations, signals, duration) {
+  if (!annotations.length) return annotations;
+  let clockById = /* @__PURE__ */ new Map();
+  for (let signal of signals)
+    signal.kind === "clock" && signal.clockLevels && clockById.set(signal.id, signal);
+  return clockById.size ? annotations.filter((a) => {
+    let fromClk = a.freeFrom ? void 0 : clockById.get(a.fromSignalId);
+    if (fromClk && isSuppressedClockEdge(fromClk, duration, a.fromTime)) return !1;
+    let toClk = a.freeTo ? void 0 : clockById.get(a.toSignalId);
+    return !(toClk && isSuppressedClockEdge(toClk, duration, a.toTime));
+  }) : annotations;
+}
+var ANNOTATION_COLORS = [
+  { name: "\u84DD", value: "#0f62fe" },
+  { name: "\u7EA2", value: "#cc3b3b" },
+  { name: "\u7EFF", value: "#2a8f4c" },
+  { name: "\u6A59", value: "#c96a12" },
+  { name: "\u7D2B", value: "#7442b8" },
+  { name: "\u7070", value: "#374151" }
+];
+function normalizeAnnotations(value, signals, duration) {
+  if (!Array.isArray(value)) return [];
+  let validSignalIds = new Set(signals.map((s) => s.id)), seenIds = /* @__PURE__ */ new Set(), range = Number.isFinite(duration) && duration > 0 ? duration : 32;
+  return value.flatMap((item, index) => {
+    if (!item || typeof item != "object") return [];
+    let rec = item;
+    if (rec.kind !== "dimension" && rec.kind !== "causal") return [];
+    if (typeof rec.fromSignalId != "string" || !validSignalIds.has(rec.fromSignalId)) return [];
+    if (typeof rec.toSignalId != "string" || !validSignalIds.has(rec.toSignalId)) return [];
+    if (typeof rec.fromTime != "number" || !Number.isFinite(rec.fromTime)) return [];
+    if (typeof rec.toTime != "number" || !Number.isFinite(rec.toTime)) return [];
+    let id = typeof rec.id == "string" && rec.id.trim() ? rec.id : `ann-${index}`;
+    for (; seenIds.has(id); ) id = `${id}-${index}`;
+    seenIds.add(id);
+    let color = typeof rec.color == "string" && VALID_HEX2.test(rec.color) ? rec.color.toLowerCase() : ANNOTATION_COLORS[0].value, offset = typeof rec.offset == "number" && Number.isFinite(rec.offset) ? Math.max(-120, Math.min(120, rec.offset)) : 0;
+    return [
+      {
+        id,
+        kind: rec.kind,
+        fromSignalId: rec.fromSignalId,
+        fromTime: Math.min(range, Math.max(0, Number(rec.fromTime.toFixed(9)))),
+        toSignalId: rec.toSignalId,
+        toTime: Math.min(range, Math.max(0, Number(rec.toTime.toFixed(9)))),
+        label: typeof rec.label == "string" ? rec.label : "",
+        showDelta: rec.showDelta !== !1,
+        color,
+        offset,
+        ...rec.freeFrom === !0 ? { freeFrom: !0 } : {},
+        ...rec.freeTo === !0 ? { freeTo: !0 } : {}
+      }
+    ];
+  });
+}
+function formatAnnotationText(ann, unit) {
+  let delta = Math.abs(ann.toTime - ann.fromTime), deltaText = `${formatTime(delta)} ${unitLabel(unit)}`, trimmed = ann.label.trim();
+  return ann.kind === "causal" ? !trimmed && ann.showDelta ? deltaText : trimmed && ann.showDelta && delta > 1e-9 ? `${trimmed} (${deltaText})` : trimmed : trimmed ? ann.showDelta ? `${trimmed} = ${deltaText}` : trimmed : deltaText;
+}
+function buildCausalArcPath(x1, y1, x2, y2, bowOffset = 0) {
+  let dx = x2 - x1, dy = y2 - y1, dist = Math.hypot(dx, dy) || 1, sign = dy >= 0 ? 1 : -1, curveDepth = Math.min(44, Math.max(16, dist * 0.22)) + bowOffset, cx = (x1 + x2) / 2 + (Math.abs(dx) < 18 ? 24 * sign : dx * 0.12), cy = (y1 + y2) / 2 - curveDepth * 0.65, path = `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`, labelX = 0.25 * x1 + 0.5 * cx + 0.25 * x2, labelY = 0.25 * y1 + 0.5 * cy + 0.25 * y2, angleDeg = Math.atan2(y2 - cy, x2 - cx) * 180 / Math.PI;
+  return { path, labelX, labelY, angleDeg };
+}
+
 // src/model/bitfield.ts
 var BITFIELD_COLORS = [
   { name: "\u767D", value: "white", fillLight: "#ffffff", fillDark: "#1b202b" },
@@ -216,246 +708,6 @@ function buildBitfieldExportSvg(doc, options) {
   }
   return parts.push("</svg>"), parts.join(`
 `);
-}
-
-// src/model/clock-edges.ts
-function isSlotKey(key) {
-  return /^[rf](0|[1-9]\d{0,3})$/.test(key) ? Number(key.slice(1)) < 2e3 : !1;
-}
-function isClockEdgeKey(key) {
-  return key === "pre" || isSlotKey(key.startsWith("!") ? key.slice(1) : key);
-}
-function normalizeClockLevels(value) {
-  if (!value || typeof value != "object" || Array.isArray(value)) return;
-  let levels = {};
-  for (let [key, level] of Object.entries(value))
-    (key === "pre" || isSlotKey(key)) && (level === 0 || level === 1) && level !== (key.startsWith("r") ? 1 : 0) && (levels[key] = level);
-  return Object.keys(levels).length ? levels : void 0;
-}
-function normalizeClockArrows(value) {
-  if (!value || typeof value != "object" || Array.isArray(value)) return;
-  let entries = Object.entries(value).filter(
-    (entry) => isClockEdgeKey(entry[0]) && (entry[1] === "up" || entry[1] === "down")
-  );
-  return entries.length ? Object.fromEntries(entries) : void 0;
-}
-function clampClockHigh(high, period) {
-  if (!Number.isFinite(period) || period <= 0) return 1;
-  let minHigh = Math.min(period * 0.05, 1e-4), maxHigh = period * 0.9999, safeHigh = Number.isFinite(high) && high > 0 ? high : period / 2;
-  return Math.min(maxHigh, Math.max(minHigh, safeHigh));
-}
-function periodicEdges(signal, duration) {
-  if (![signal.delay, signal.period, signal.high, duration].every(Number.isFinite) || signal.period <= 0 || signal.high <= 0 || signal.delay < 0 || duration <= 0)
-    return [];
-  let effectiveHigh = Math.min(signal.high, signal.period * 0.999999), transitions = [];
-  for (let rise = signal.delay, cycle = 0; rise <= duration + 1e-9 && cycle < 2e3; rise += signal.period, cycle += 1) {
-    let rTime = Math.min(duration, Number(rise.toFixed(9)));
-    transitions.push({ key: `r${cycle}`, cycle, time: rTime, level: 1 });
-    let fall = rise + effectiveHigh;
-    if (fall <= duration + 1e-9 && effectiveHigh < signal.period - 1e-9) {
-      let fTime = Math.min(duration, Number(fall.toFixed(9)));
-      fTime > rTime + 1e-9 && transitions.push({ key: `f${cycle}`, cycle, time: fTime, level: 0 });
-    }
-  }
-  return transitions;
-}
-function buildClockEdges(signal, duration) {
-  let transitions = periodicEdges(signal, duration), overrides = signal.clockLevels;
-  if (overrides) {
-    signal.delay > 0 && overrides.pre === 1 && duration > 0 && transitions.unshift({ key: "pre", time: 0, cycle: -1, level: 1 });
-    for (let edge of transitions) {
-      let override = overrides[edge.key];
-      override !== void 0 && override !== edge.level && (edge.level = override, edge.key = "!" + edge.key);
-    }
-  }
-  let level = 0;
-  return transitions.filter((edge) => edge.level === level ? !1 : (level = edge.level, !0));
-}
-function clockSlots(signal, duration) {
-  let edges = periodicEdges(signal, duration);
-  signal.delay > 0 && edges.unshift({ key: "pre", time: 0, cycle: -1, level: 0 });
-  let slots = [];
-  for (let [i, edge] of edges.entries()) {
-    let end = edges[i + 1]?.time ?? duration;
-    end <= edge.time || slots.push({
-      key: edge.key,
-      start: edge.time,
-      end,
-      original: edge.level,
-      level: signal.clockLevels?.[edge.key] ?? edge.level
-    });
-  }
-  return slots;
-}
-function clockRuns(signal, duration) {
-  let runs = [];
-  for (let slot of clockSlots(signal, duration)) {
-    let prev = runs[runs.length - 1];
-    prev && prev.level === slot.level ? (prev.end = slot.end, prev.modified ||= slot.original !== slot.level) : runs.push({ start: slot.start, end: slot.end, level: slot.level, modified: slot.original !== slot.level });
-  }
-  return runs;
-}
-function editClock(signal, duration, edit, at, until = at) {
-  if (edit === "reset") return;
-  let start = Math.min(at, until), end = Math.max(at, until), value = edit === "high" ? 1 : edit === "low" ? 0 : void 0;
-  if (edit === "left" || edit === "right" || edit === "split") {
-    let runs = clockRuns(signal, duration), index = runs.findIndex((run2) => run2.start <= at && at < run2.end), run = runs[index];
-    if (!run) return signal.clockLevels;
-    let other = runs[index + (edit === "left" ? -2 : edit === "right" ? 2 : 0)];
-    if (!other) return signal.clockLevels;
-    start = Math.min(run.start, other.start), end = Math.max(run.end, other.end), edit !== "split" && (value = run.level);
-  }
-  let next = { ...signal.clockLevels };
-  for (let slot of clockSlots(signal, duration))
-    slot.end <= start + 1e-9 || slot.start >= end - 1e-9 || (value === void 0 || value === slot.original ? delete next[slot.key] : next[slot.key] = value);
-  return normalizeClockLevels(next);
-}
-function buildClockArrowPath(direction) {
-  return direction === "up" ? "M -3.2 11.5 L 0 2.5 L 3.2 11.5 C 1 10.4 -1 10.4 -3.2 11.5 Z" : "M -3.2 8.5 L 0 17.5 L 3.2 8.5 C 1 9.6 -1 9.6 -3.2 8.5 Z";
-}
-
-// src/model/data-cells.ts
-var DATA_CELL_COLORS = [
-  { name: "\u84DD", value: "#1f77b4", fillLight: "#d4ecff", fillDark: "#1b3552" },
-  { name: "\u7EFF", value: "#2a8f4c", fillLight: "#d5f7d0", fillDark: "#1a3a26" },
-  { name: "\u7EA2", value: "#cc3b3b", fillLight: "#fad8d7", fillDark: "#472124" },
-  { name: "\u7D2B", value: "#7442b8", fillLight: "#efd8fc", fillDark: "#36234d" },
-  { name: "\u9EC4", value: "#c96a12", fillLight: "#fff3ba", fillDark: "#453618" },
-  { name: "\u767D", value: "#1a202c", fillLight: "#ffffff", fillDark: "#1c222d" }
-];
-function getDataCellFill(color, theme) {
-  let lower = color.toLowerCase(), preset = DATA_CELL_COLORS.find((opt) => opt.value === lower);
-  return preset ? theme === "dark" ? preset.fillDark : preset.fillLight : theme === "dark" ? "#1c222d" : "#ffffff";
-}
-var LEGACY_PALETTE = {
-  "#2f9e44": "#2a8f4c",
-  "#d64545": "#cc3b3b",
-  "#1f92c9": "#1f77b4",
-  "#7b42b6": "#7442b8",
-  "#111111": "#1a202c"
-}, VALID_HEX = /^#[0-9a-f]{6}$/i, LEGACY_DOUT_LABELS = [
-  "D0\u208B\u2081",
-  "D1\u208B\u2081",
-  "D2\u208B\u2081",
-  "D3\u208B\u2081",
-  "D0\u2080",
-  "D1\u2080",
-  "D2\u2080",
-  "D3\u2080",
-  "D0\u2081",
-  "D1\u2081",
-  "D2\u2081",
-  "D3\u2081",
-  "D0\u2082",
-  "D1\u2082",
-  "D2\u2082",
-  "D3\u2082"
-];
-function isCellIndex(key) {
-  return /^(0|[1-9]\d{0,3})$/.test(key) && Number(key) < 2002;
-}
-function normalizeHexColor(color) {
-  if (typeof color != "string") return null;
-  let lower = color.toLowerCase();
-  return LEGACY_PALETTE[lower] ? LEGACY_PALETTE[lower] : VALID_HEX.test(lower) ? lower : null;
-}
-function isDataCellKind(value) {
-  return value === "data" || value === "X" || value === "Z";
-}
-function normalizeCellColors(value) {
-  if (!value) return;
-  let entries = [];
-  if (Array.isArray(value))
-    value.forEach((item, index) => {
-      if (index >= 2002) return;
-      let hex = normalizeHexColor(item);
-      hex && entries.push([String(index), hex]);
-    });
-  else if (typeof value == "object")
-    for (let [key, item] of Object.entries(value)) {
-      if (!isCellIndex(key)) continue;
-      let hex = normalizeHexColor(item);
-      hex && entries.push([key, hex]);
-    }
-  return entries.length ? Object.fromEntries(entries) : void 0;
-}
-function normalizeCellLabels(value) {
-  if (!value || typeof value != "object" || Array.isArray(value)) return;
-  let entries = Object.entries(value).filter(
-    (entry) => isCellIndex(entry[0]) && typeof entry[1] == "string"
-  );
-  return entries.length ? Object.fromEntries(entries) : void 0;
-}
-function normalizeCellKinds(value) {
-  if (!value || typeof value != "object" || Array.isArray(value)) return;
-  let entries = Object.entries(value).filter(
-    (entry) => isCellIndex(entry[0]) && isDataCellKind(entry[1])
-  );
-  return entries.length ? Object.fromEntries(entries) : void 0;
-}
-function normalizeCellGroups(value) {
-  if (!Array.isArray(value)) return;
-  let candidates = [];
-  for (let item of value) {
-    if (!item || typeof item != "object") continue;
-    let group = item, color = normalizeHexColor(group.color);
-    !Number.isInteger(group.start) || !Number.isInteger(group.end) || group.start < 0 || group.end > 2002 || group.end - group.start < 2 || typeof group.label != "string" || !color || candidates.push({
-      start: group.start,
-      end: group.end,
-      label: group.label,
-      color,
-      cellKind: isDataCellKind(group.cellKind) ? group.cellKind : "data"
-    });
-  }
-  candidates.sort((a, b) => a.start - b.start || a.end - b.end);
-  let groups = candidates.reduce((accepted, group) => ((!accepted.length || group.start >= accepted[accepted.length - 1].end) && accepted.push(group), accepted), []);
-  return groups.length ? groups : void 0;
-}
-function getCellGroup(signal, index) {
-  return signal.cellGroups?.find((group) => group.start === index);
-}
-function buildDataCellRuns(signal, count) {
-  let groups = normalizeCellGroups(signal.cellGroups) ?? [], result = [];
-  for (let index = 0; index < count; ) {
-    let group = groups.find((candidate) => candidate.start === index);
-    if (group) {
-      let end = Math.min(count, group.end);
-      result.push({ start: index, end, merged: group.end - group.start > 1 }), index = end;
-    } else
-      result.push({ start: index, end: index + 1, merged: !1 }), index += 1;
-  }
-  return result;
-}
-function getDataCellLabel(signal, index) {
-  let group = getCellGroup(signal, index);
-  if (group) return group.label;
-  if (signal.cellLabels && Object.hasOwn(signal.cellLabels, index)) return signal.cellLabels[index];
-  let legacy = signal.labels?.[index] ?? "";
-  return signal.id === "dout" && legacy === LEGACY_DOUT_LABELS[index] ? "" : legacy;
-}
-function getDataCellColor(signal, index) {
-  let group = getCellGroup(signal, index);
-  if (group) return group.color;
-  if (Array.isArray(signal.cellColors)) {
-    let legacy = normalizeHexColor(signal.cellColors[index]);
-    if (legacy) return legacy;
-  } else if (signal.cellColors && Object.hasOwn(signal.cellColors, index)) {
-    let hex = normalizeHexColor(signal.cellColors[index]);
-    if (hex) return hex;
-  }
-  return signal.color;
-}
-function getDataCellKind(signal, index) {
-  let group = getCellGroup(signal, index);
-  return group ? group.cellKind ?? "data" : signal.cellKinds?.[index] ?? "data";
-}
-function buildDataBoundaries(signal, duration) {
-  let boundaries = [0];
-  signal.delay > 0 && signal.delay < duration && boundaries.push(signal.delay);
-  let count = 0;
-  for (let boundary = signal.delay > 0 ? signal.delay + signal.period : signal.period; boundary < duration - 1e-9 && count < 2e3; boundary += signal.period, count += 1)
-    boundaries.push(Number(boundary.toFixed(9)));
-  return boundaries.push(duration), boundaries;
 }
 
 // src/model/defaults.ts
@@ -863,191 +1115,6 @@ var TEMPLATE_PRESETS = [
   { id: "blank", name: "\u7A7A\u767D\u6A21\u677F", subtitle: "\u57FA\u7840 CLK / EN / DATA \u8D77\u6B65\u753B\u5E03", document: createBlankTemplate }
 ];
 
-// src/model/logic-signal.ts
-function isBitLevel(value) {
-  return value === "0" || value === "1" || value === "X" || value === "Z";
-}
-function normalizeBitTransitions(value, duration) {
-  let maxTime = Number.isFinite(duration) && duration > 0 ? duration : 32;
-  if (!Array.isArray(value) || value.length === 0)
-    return [{ time: 0, level: "0" }];
-  let valid = [];
-  for (let item of value) {
-    if (!item || typeof item != "object") continue;
-    let candidate = item;
-    if (typeof candidate.time != "number" || !Number.isFinite(candidate.time) || !isBitLevel(candidate.level)) continue;
-    let clamped = Number(Math.min(maxTime, Math.max(0, candidate.time)).toFixed(9));
-    valid.push({ time: clamped, level: candidate.level });
-  }
-  if (!valid.length) return [{ time: 0, level: "0" }];
-  valid.sort((a, b) => a.time - b.time);
-  let dedupByTime = [];
-  for (let entry of valid)
-    dedupByTime.length && Math.abs(dedupByTime[dedupByTime.length - 1].time - entry.time) < 1e-9 ? dedupByTime[dedupByTime.length - 1] = entry : dedupByTime.push(entry);
-  dedupByTime[0].time > 0 ? dedupByTime.unshift({ time: 0, level: "0" }) : dedupByTime[0].time = 0;
-  let coalesced = [dedupByTime[0]];
-  for (let i = 1; i < dedupByTime.length; i += 1) {
-    let prev = coalesced[coalesced.length - 1], curr = dedupByTime[i];
-    curr.time >= maxTime - 1e-9 || curr.level !== prev.level && coalesced.push(curr);
-  }
-  return coalesced;
-}
-function buildBitSegments(transitions, duration) {
-  let safe = normalizeBitTransitions(transitions, duration), result = [];
-  for (let i = 0; i < safe.length; i += 1) {
-    let start = safe[i].time, end = i + 1 < safe.length ? safe[i + 1].time : duration;
-    end <= start + 1e-9 || result.push({ index: i, start, end, level: safe[i].level });
-  }
-  return result;
-}
-
-// src/model/types.ts
-var TIME_UNITS = [
-  { value: "ps", label: "ps", secondsPerUnit: 1e-12 },
-  { value: "ns", label: "ns", secondsPerUnit: 1e-9 },
-  { value: "us", label: "\u03BCs", secondsPerUnit: 1e-6 },
-  { value: "ms", label: "ms", secondsPerUnit: 1e-3 },
-  { value: "UI", label: "UI", secondsPerUnit: null },
-  { value: "cyc", label: "cyc", secondsPerUnit: null }
-];
-function unitLabel(unit) {
-  return TIME_UNITS.find((u) => u.value === unit)?.label ?? unit;
-}
-
-// src/model/timing-cursors.ts
-var COLORS = ["#0f62fe", "#d9480f", "#2a8f4c", "#7442b8", "#b45309", "#1f2937"], clamp = (value, duration) => Math.min(duration, Math.max(0, value)), finite = (value) => typeof value == "number" && Number.isFinite(value), validColor = (value) => typeof value == "string" && /^#[0-9a-f]{6}$/i.test(value);
-function cursorName(index) {
-  let name = "";
-  for (let value = index + 1; value > 0; value = Math.floor((value - 1) / 26))
-    name = String.fromCharCode(65 + (value - 1) % 26) + name;
-  return name;
-}
-function resolveCursorPair(cursors, value) {
-  let pair = Array.isArray(value) ? value : [], ids = new Set(cursors.map((cursor) => cursor.id)), first = typeof pair[0] == "string" && ids.has(pair[0]) ? pair[0] : null, second = typeof pair[1] == "string" && ids.has(pair[1]) && pair[1] !== first ? pair[1] : null, a = first ?? cursors.find((cursor) => cursor.id !== second)?.id ?? null, b = second ?? cursors.find((cursor) => cursor.id !== a)?.id ?? null;
-  return [a, b];
-}
-function normalizeCursorState(value, duration) {
-  let source = value && typeof value == "object" ? value : {}, range = finite(duration) && duration > 0 ? duration : 32, cursors;
-  if (Array.isArray(source.cursors)) {
-    let ids = /* @__PURE__ */ new Set(), names = /* @__PURE__ */ new Set();
-    cursors = source.cursors.flatMap((item, index) => {
-      if (!item || typeof item != "object") return [];
-      let rec = item;
-      if (!finite(rec.time)) return [];
-      let id = typeof rec.id == "string" && rec.id.length > 0 && rec.id.length <= 120 ? rec.id : `cursor-${index}`;
-      for (; ids.has(id); ) id = `${id}-${index}`;
-      ids.add(id);
-      let name = typeof rec.name == "string" && /^[A-Z]{1,6}$/.test(rec.name) ? rec.name : cursorName(index);
-      for (let next = 0; names.has(name); next += 1) name = cursorName(next);
-      return names.add(name), [
-        {
-          id,
-          name,
-          time: clamp(rec.time, range),
-          color: validColor(rec.color) ? rec.color.toLowerCase() : COLORS[index % COLORS.length]
-        }
-      ];
-    });
-  } else {
-    let a = finite(source.cursorTime) ? clamp(source.cursorTime, range) : range / 2, defaultB = a + range / 4 <= range ? a + range / 4 : Math.max(0, a - range / 4);
-    cursors = [
-      { id: "cursor-a", name: "A", time: a, color: COLORS[0] },
-      {
-        id: "cursor-b",
-        name: "B",
-        time: finite(source.cursorTime2) ? clamp(source.cursorTime2, range) : defaultB,
-        color: COLORS[1]
-      }
-    ];
-  }
-  return { cursors, cursorPair: resolveCursorPair(cursors, source.cursorPair) };
-}
-function serializeCursorState(state) {
-  return {
-    cursors: state.cursors.map((cursor) => ({ ...cursor })),
-    cursorPair: [...state.cursorPair],
-    cursorTime: state.cursors[0]?.time ?? 0,
-    cursorTime2: state.cursors[1]?.time ?? state.cursors[0]?.time ?? 0
-  };
-}
-function cursorTextColor(color) {
-  let rgb = [1, 3, 5].map((start) => parseInt(color.slice(start, start + 2), 16) / 255).map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
-  return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722 > 0.179 ? "#111111" : "#ffffff";
-}
-function formatTime(value) {
-  if (Math.abs(value) < 1e-12) return "0";
-  if (Number.isInteger(value)) return `${value}`;
-  let absolute = Math.abs(value), precision = absolute > 0 && absolute < 0.01 ? 5 : absolute < 1 ? 4 : 3;
-  return value.toFixed(precision).replace(/0+$/, "").replace(/\.$/, "");
-}
-function layoutCursorMarkers(cursors, viewStart, viewEnd, left, width, unitText = "ns") {
-  let span = Math.max(1e-9, viewEnd - viewStart), lanes = [];
-  return { markers: cursors.map((cursor, index) => {
-    let text = `${cursor.name} ${formatTime(cursor.time)} ${unitText}`, markerWidth = Math.max(76, text.length * 6.8 + 14), x = left + (cursor.time - viewStart) / span * width, visible = cursor.time >= viewStart - 1e-9 && cursor.time <= viewEnd + 1e-9, side = index % 2 === 0 ? "left" : "right", start = Math.max(left, Math.min(left + width - markerWidth, side === "left" ? x - markerWidth : x)), end = start + markerWidth, lane = 0;
-    return visible && (lane = lanes.findIndex((occupied) => occupied.every((entry) => end + 4 <= entry.start || start >= entry.end + 4)), lane < 0 && (lane = lanes.length, lanes.push([])), lanes[lane].push({ start, end })), { id: cursor.id, lane, markerWidth, side, x, visible };
-  }), laneCount: Math.max(1, lanes.length) };
-}
-
-// src/model/annotations.ts
-var VALID_HEX2 = /^#[0-9a-f]{6}$/i;
-function visibleAnnotations(annotations, signals, duration) {
-  if (!annotations.length) return annotations;
-  let hidden = /* @__PURE__ */ new Map();
-  for (let signal of signals) {
-    if (signal.kind !== "clock" || !signal.clockLevels) continue;
-    let visible = new Set(buildClockEdges(signal, duration).map((e) => e.time)), original = buildClockEdges({ ...signal, clockLevels: void 0 }, duration);
-    hidden.set(signal.id, new Set(original.map((e) => e.time).filter((t) => !visible.has(t))));
-  }
-  return annotations.filter((a) => !hidden.get(a.fromSignalId)?.has(a.fromTime) && !hidden.get(a.toSignalId)?.has(a.toTime));
-}
-var ANNOTATION_COLORS = [
-  { name: "\u84DD", value: "#0f62fe" },
-  { name: "\u7EA2", value: "#cc3b3b" },
-  { name: "\u7EFF", value: "#2a8f4c" },
-  { name: "\u6A59", value: "#c96a12" },
-  { name: "\u7D2B", value: "#7442b8" },
-  { name: "\u7070", value: "#374151" }
-];
-function normalizeAnnotations(value, signals, duration) {
-  if (!Array.isArray(value)) return [];
-  let validSignalIds = new Set(signals.map((s) => s.id)), seenIds = /* @__PURE__ */ new Set(), range = Number.isFinite(duration) && duration > 0 ? duration : 32;
-  return value.flatMap((item, index) => {
-    if (!item || typeof item != "object") return [];
-    let rec = item;
-    if (rec.kind !== "dimension" && rec.kind !== "causal") return [];
-    if (typeof rec.fromSignalId != "string" || !validSignalIds.has(rec.fromSignalId)) return [];
-    if (typeof rec.toSignalId != "string" || !validSignalIds.has(rec.toSignalId)) return [];
-    if (typeof rec.fromTime != "number" || !Number.isFinite(rec.fromTime)) return [];
-    if (typeof rec.toTime != "number" || !Number.isFinite(rec.toTime)) return [];
-    let id = typeof rec.id == "string" && rec.id.trim() ? rec.id : `ann-${index}`;
-    for (; seenIds.has(id); ) id = `${id}-${index}`;
-    seenIds.add(id);
-    let color = typeof rec.color == "string" && VALID_HEX2.test(rec.color) ? rec.color.toLowerCase() : ANNOTATION_COLORS[0].value, offset = typeof rec.offset == "number" && Number.isFinite(rec.offset) ? Math.max(-120, Math.min(120, rec.offset)) : 0;
-    return [
-      {
-        id,
-        kind: rec.kind,
-        fromSignalId: rec.fromSignalId,
-        fromTime: Math.min(range, Math.max(0, Number(rec.fromTime.toFixed(9)))),
-        toSignalId: rec.toSignalId,
-        toTime: Math.min(range, Math.max(0, Number(rec.toTime.toFixed(9)))),
-        label: typeof rec.label == "string" ? rec.label : "",
-        showDelta: rec.showDelta !== !1,
-        color,
-        offset
-      }
-    ];
-  });
-}
-function formatAnnotationText(ann, unit) {
-  let delta = Math.abs(ann.toTime - ann.fromTime), deltaText = `${formatTime(delta)} ${unitLabel(unit)}`, trimmed = ann.label.trim();
-  return ann.kind === "causal" ? !trimmed && ann.showDelta ? deltaText : trimmed && ann.showDelta && delta > 1e-9 ? `${trimmed} (${deltaText})` : trimmed : trimmed ? ann.showDelta ? `${trimmed} = ${deltaText}` : trimmed : deltaText;
-}
-function buildCausalArcPath(x1, y1, x2, y2, bowOffset = 0) {
-  let dx = x2 - x1, dy = y2 - y1, dist = Math.hypot(dx, dy) || 1, sign = dy >= 0 ? 1 : -1, curveDepth = Math.min(44, Math.max(16, dist * 0.22)) + bowOffset, cx = (x1 + x2) / 2 + (Math.abs(dx) < 18 ? 24 * sign : dx * 0.12), cy = (y1 + y2) / 2 - curveDepth * 0.65, path = `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`, labelX = 0.25 * x1 + 0.5 * cx + 0.25 * x2, labelY = 0.25 * y1 + 0.5 * cy + 0.25 * y2, angleDeg = Math.atan2(y2 - cy, x2 - cx) * 180 / Math.PI;
-  return { path, labelX, labelY, angleDeg };
-}
-
 // src/model/time-view.ts
 function viewLabel(value, span) {
   let digits = Math.min(9, Math.max(3, 3 - Math.floor(Math.log10(span))));
@@ -1301,9 +1368,10 @@ function buildExportSvg(doc, options) {
     rowIndexMap.set(signal.id, index);
     let rowTop = headerHeight + index * ROW_HEIGHT, rowMidY = rowTop + 28;
     if (parts.push(`<line x1="12" y1="${rowTop + ROW_HEIGHT}" x2="${totalWidth - RIGHT_PAD}" y2="${rowTop + ROW_HEIGHT}" stroke="${palette.rowSep}" stroke-width="1" />`), parts.push(`<text x="${plotLeft - 14}" y="${rowMidY}" text-anchor="end" dominant-baseline="central" class="wb-name">${escapeXml3(signal.name)}</text>`), parts.push('<g clip-path="url(#wb-plot-clip)">'), signal.kind === "clock") {
-      let edges = buildClockEdges(signal, doc.duration), d = buildClockWavePath(edges, doc.duration, rowTop, toX, viewStart, viewEnd);
+      let edges = buildClockEdges(signal, doc.duration, viewStart, viewEnd), d = buildClockWavePath(edges, doc.duration, rowTop, toX, viewStart, viewEnd);
       if (parts.push(`<path d="${d}" fill="none" stroke="${palette.clock}" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />`), signal.clockArrows)
         for (let edge of edges) {
+          if (edge.key === "seed") continue;
           let dir = signal.clockArrows[edge.key];
           if (!dir) continue;
           let ex = toX(edge.time);
@@ -1361,7 +1429,7 @@ function buildExportSvg(doc, options) {
     if (!marker?.visible) return;
     let mx = Math.max(plotLeft, Math.min(plotLeft + plotWidth - marker.markerWidth, marker.side === "left" ? marker.x - marker.markerWidth : marker.x)), my = titleHeight + 22 + marker.lane * 22;
     parts.push(`<line x1="${marker.x}" y1="${my + 19}" x2="${marker.x}" y2="${totalHeight - BOTTOM_PAD + 8}" stroke="${cursor.color}" stroke-width="1.2" stroke-dasharray="4 3" />`), parts.push(`<rect x="${mx}" y="${my}" width="${marker.markerWidth}" height="19" rx="3" fill="${cursor.color}" />`), parts.push(
-      `<text x="${mx + marker.markerWidth / 2}" y="${my + 9.5}" text-anchor="middle" dominant-baseline="central" class="wb-cur" fill="${cursorTextColor(cursor.color)}">${escapeXml3(cursor.name)} ${escapeXml3(formatTime(cursor.time))} ${escapeXml3(uLabel)}</text>`
+      `<text x="${mx + marker.markerWidth / 2}" y="${my + 9.5}" text-anchor="middle" dominant-baseline="central" class="wb-cur" fill="${cursorTextColor(cursor.color)}">${escapeXml3(cursor.name)} ${escapeXml3(formatTime(cursor.time, span))} ${escapeXml3(uLabel)}</text>`
     );
   }), parts.push('<g clip-path="url(#wb-plot-clip)">');
   for (let ann of visibleAnnotations(doc.annotations, visibleSignals, doc.duration)) {
@@ -1511,7 +1579,7 @@ function buildAnnotationsFromSpec(specs, signals, duration) {
       return;
     }
     let kind = item.kind === "causal" ? "causal" : "dimension";
-    annotations.push({
+    annotations.push(markFreeAnnotationEndpoints({
       id: typeof item.id == "string" && item.id.trim() ? item.id.trim() : `ann-${idx + 1}`,
       kind,
       fromSignalId: fromId,
@@ -1522,7 +1590,7 @@ function buildAnnotationsFromSpec(specs, signals, duration) {
       showDelta: item.showDelta !== void 0 ? !!item.showDelta : kind === "dimension",
       color: resolveColor(item.color, kind === "causal" ? "#cc3b3b" : "#0041c4"),
       offset: typeof item.offset == "number" && Number.isFinite(item.offset) ? item.offset : 0
-    });
+    }, signals, duration));
   }), { annotations, warnings };
 }
 async function writeTextFile(targetPath, content) {
@@ -1830,7 +1898,7 @@ async function handleValidateJson(args) {
 }
 
 // mcp/server.mjs
-var __dirname = dirname2(fileURLToPath(import.meta.url)), BUNDLED_VERSION = "0.8.0";
+var __dirname = dirname2(fileURLToPath(import.meta.url)), BUNDLED_VERSION = "0.8.1";
 async function loadServerVersion() {
   if (BUNDLED_VERSION) return BUNDLED_VERSION;
   try {
