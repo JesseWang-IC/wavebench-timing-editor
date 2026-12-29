@@ -90,6 +90,8 @@ type ShorthandSignal = {
   delay?: number;
   color?: string;
   nameColor?: string;
+  nameBold?: boolean;
+  nameItalic?: boolean;
   clockArrows?: Record<string, 'up' | 'down'>;
   clockLevels?: Record<string, 0 | 1>;
   bitEdgeStyle?: 'vertical' | 'slanted';
@@ -119,8 +121,21 @@ function buildSignalFromSpec(spec: ShorthandSignal, index: number, duration: num
         : DATA_CELL_COLORS[index % DATA_CELL_COLORS.length].value;
   const color = kind === 'clock' ? CLOCK_COLOR : resolveColor(spec.color, defaultColor);
   const nameColor = resolveOptionalColor(spec.nameColor);
+  const nameBold = typeof spec.nameBold === 'boolean' ? spec.nameBold : undefined;
+  const nameItalic = typeof spec.nameItalic === 'boolean' ? spec.nameItalic : undefined;
 
-  const signal: Signal = { id, name: spec.name, kind, period, high, delay, color, ...(nameColor ? { nameColor } : {}) };
+  const signal: Signal = {
+    id,
+    name: spec.name,
+    kind,
+    period,
+    high,
+    delay,
+    color,
+    ...(nameColor ? { nameColor } : {}),
+    ...(nameBold !== undefined ? { nameBold } : {}),
+    ...(nameItalic !== undefined ? { nameItalic } : {}),
+  };
 
   if (kind === 'clock') {
     signal.clockArrows = normalizeClockArrows(spec.clockArrows);
@@ -260,6 +275,8 @@ export async function handleCreateTimingDiagram(args: Record<string, unknown>) {
   const unit = normalizeUnit(args.unit);
   const title = typeof args.title === 'string' && args.title.trim() ? args.title.trim() : 'Timing Diagram';
   const signalNameColor = resolveOptionalColor(args.signalNameColor);
+  const signalNameBold = args.signalNameBold === true ? true : undefined;
+  const signalNameItalic = args.signalNameItalic === true ? true : undefined;
 
   const signals = (rawSignals as ShorthandSignal[]).map((spec, idx) =>
     buildSignalFromSpec(spec, idx, duration),
@@ -285,6 +302,8 @@ export async function handleCreateTimingDiagram(args: Record<string, unknown>) {
     annotations,
     gaps,
     ...(signalNameColor ? { signalNameColor } : {}),
+    ...(signalNameBold !== undefined ? { signalNameBold } : {}),
+    ...(signalNameItalic !== undefined ? { signalNameItalic } : {}),
   });
   if (!doc) throw new Error('Failed to normalize timing diagram document.');
 
@@ -355,6 +374,10 @@ export async function handleEditTimingDiagram(args: Record<string, unknown>) {
       : args.signalNameColor !== undefined
         ? resolveOptionalColor(args.signalNameColor) ?? base.signalNameColor
         : base.signalNameColor;
+  const signalNameBold =
+    typeof args.signalNameBold === 'boolean' ? (args.signalNameBold ? true : undefined) : base.signalNameBold;
+  const signalNameItalic =
+    typeof args.signalNameItalic === 'boolean' ? (args.signalNameItalic ? true : undefined) : base.signalNameItalic;
 
   let signals = [...base.signals];
   if (Array.isArray(args.removeSignals) && args.removeSignals.length > 0) {
@@ -383,6 +406,14 @@ export async function handleEditTimingDiagram(args: Record<string, unknown>) {
       if (op.nameColor !== undefined) {
         const nc = op.nameColor === '' ? undefined : resolveOptionalColor(op.nameColor);
         nextSignal = { ...nextSignal, nameColor: nc };
+        handled = true;
+      }
+      if (typeof op.nameBold === 'boolean') {
+        nextSignal = { ...nextSignal, nameBold: op.nameBold };
+        handled = true;
+      }
+      if (typeof op.nameItalic === 'boolean') {
+        nextSignal = { ...nextSignal, nameItalic: op.nameItalic };
         handled = true;
       }
       if (signal.kind === 'bit' && (op.bitEdgeStyle === 'slanted' || op.bitEdgeStyle === 'vertical')) {
@@ -440,6 +471,8 @@ export async function handleEditTimingDiagram(args: Record<string, unknown>) {
     annotations,
     gaps,
     ...(signalNameColor ? { signalNameColor } : {}),
+    ...(signalNameBold !== undefined ? { signalNameBold } : {}),
+    ...(signalNameItalic !== undefined ? { signalNameItalic } : {}),
   });
   if (!updated) throw new Error('Failed to normalize updated timing diagram.');
 
@@ -493,6 +526,7 @@ export async function handleCreateBitfieldDiagram(args: Record<string, unknown>)
 
   const fields: BitfieldField[] = (rawFields as Record<string, unknown>[]).map((f, idx) => {
     const textColor = resolveOptionalColor(f.textColor);
+    const attrColor = resolveOptionalColor(f.attrColor);
     const lengthLabel = typeof f.lengthLabel === 'string' && f.lengthLabel.trim() ? f.lengthLabel.trim() : undefined;
     const widthWeight =
       typeof f.widthWeight === 'number' && Number.isFinite(f.widthWeight) && f.widthWeight > 0
@@ -511,10 +545,16 @@ export async function handleCreateBitfieldDiagram(args: Record<string, unknown>)
       ...(f.variable === true ? { variable: true } : {}),
       ...(widthWeight !== undefined ? { widthWeight } : {}),
       ...(textColor ? { textColor } : {}),
+      ...(typeof f.textBold === 'boolean' ? { textBold: f.textBold } : {}),
+      ...(typeof f.textItalic === 'boolean' ? { textItalic: f.textItalic } : {}),
+      ...(attrColor ? { attrColor } : {}),
+      ...(typeof f.attrBold === 'boolean' ? { attrBold: f.attrBold } : {}),
+      ...(typeof f.attrItalic === 'boolean' ? { attrItalic: f.attrItalic } : {}),
     };
   });
 
   const fieldTextColor = resolveOptionalColor(args.fieldTextColor);
+  const attrTextColor = resolveOptionalColor(args.attrTextColor);
   const scaleMode = args.scaleMode === 'free' ? 'free' : 'proportional';
   const topLabelMode =
     args.topLabelMode === 'bits' || args.topLabelMode === 'length' || args.topLabelMode === 'none'
@@ -522,6 +562,10 @@ export async function handleCreateBitfieldDiagram(args: Record<string, unknown>)
       : scaleMode === 'free'
         ? 'length'
         : 'bits';
+  const textOrientation =
+    args.textOrientation === 'horizontal' || args.textOrientation === 'vertical'
+      ? args.textOrientation
+      : 'auto';
 
   const doc = normalizeBitfieldDocument({
     title: typeof args.title === 'string' && args.title.trim() ? args.title.trim() : 'Register Bitfield',
@@ -532,7 +576,13 @@ export async function handleCreateBitfieldDiagram(args: Record<string, unknown>)
     annotationMode: args.annotationMode === 'table' ? 'table' : 'callout',
     scaleMode,
     topLabelMode,
+    textOrientation,
     ...(fieldTextColor ? { fieldTextColor } : {}),
+    ...(args.fieldTextBold === true ? { fieldTextBold: true } : {}),
+    ...(args.fieldTextItalic === true ? { fieldTextItalic: true } : {}),
+    ...(attrTextColor ? { attrTextColor } : {}),
+    ...(args.attrTextBold === true ? { attrTextBold: true } : {}),
+    ...(args.attrTextItalic === true ? { attrTextItalic: true } : {}),
     fields,
   });
   if (!doc) throw new Error('Failed to normalize bitfield document.');

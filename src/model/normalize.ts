@@ -85,6 +85,8 @@ export function normalizeSignals(value: unknown, duration: number): Signal[] {
           ?? (kind === 'bit' ? BIT_DEFAULT_COLOR : DATA_CELL_COLORS[index % DATA_CELL_COLORS.length].value);
 
     const nameColor = normalizeExactHexColor(candidate.nameColor);
+    const nameBold = typeof candidate.nameBold === 'boolean' ? candidate.nameBold : undefined;
+    const nameItalic = typeof candidate.nameItalic === 'boolean' ? candidate.nameItalic : undefined;
 
     // Note: No longer forces a locked Dout row; users own every row!
     const signal: Signal = {
@@ -96,6 +98,8 @@ export function normalizeSignals(value: unknown, duration: number): Signal[] {
       delay,
       color,
       ...(nameColor ? { nameColor } : {}),
+      ...(nameBold !== undefined ? { nameBold } : {}),
+      ...(nameItalic !== undefined ? { nameItalic } : {}),
       hidden: candidate.hidden === true ? true : undefined,
       locked: candidate.locked === true ? true : undefined,
     };
@@ -164,6 +168,8 @@ export function normalizeDocument(value: unknown): DiagramDocument | null {
         : 'Timing Diagram';
 
   const signalNameColor = normalizeExactHexColor(candidate.signalNameColor);
+  const signalNameBold = candidate.signalNameBold === true ? true : undefined;
+  const signalNameItalic = candidate.signalNameItalic === true ? true : undefined;
 
   return {
     title,
@@ -176,6 +182,8 @@ export function normalizeDocument(value: unknown): DiagramDocument | null {
     annotations,
     gaps,
     ...(signalNameColor ? { signalNameColor } : {}),
+    ...(signalNameBold ? { signalNameBold } : {}),
+    ...(signalNameItalic ? { signalNameItalic } : {}),
   };
 }
 

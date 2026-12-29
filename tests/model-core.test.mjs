@@ -504,3 +504,121 @@ test('Bitfield free-frame mode, minimal top labels, divider widthWeight resize, 
   const restored = resetBitfieldWidths(resized);
   assert.equal(hasCustomBitfieldWidths(restored), false);
 });
+
+test('Top bit-number labels never overlap across dividers even with large bit counts (e.g. LOCK=100 bits)', () => {
+  const assertNoTopOverlap = (plan, label) => {
+    for (const lane of plan.lanes) {
+      const labels = lane.cells.flatMap((c) => c.topBitLabels);
+      for (let i = 0; i < labels.length; i += 1) {
+        for (let j = i + 1; j < labels.length; j += 1) {
+          const a = labels[i];
+          const b = labels[j];
+          const overlaps = a.interval[1] + 2 > b.interval[0] && b.interval[1] + 2 > a.interval[0];
+          assert.equal(
+            overlaps,
+            false,
+            `${label}: top bit labels "${a.text}" (${JSON.stringify(a.interval)}) and "${b.text}" (${JSON.stringify(b.interval)}) overlap`,
+          );
+        }
+      }
+    }
+  };
+
+  // Jesse's exact screenshot scenario: 6 fields (EN deleted) with LOCK=100 bits, free mode, bits top labels
+  const pllLarge = createPllCsrBitfieldTemplate();
+  const largeDoc = normalizeBitfieldDocument({
+    ...pllLarge,
+    scaleMode: 'free',
+    topLabelMode: 'bits',
+    fields: pllLarge.fields.slice(0, 6).map((f) => (f.id === 'bf-lock' ? { ...f, bits: 100 } : f)),
+  });
+  assert.ok(largeDoc);
+  const largePlan = buildBitfieldRenderPlan(largeDoc, { width: 960, topOffset: 38 });
+  assertNoTopOverlap(largePlan, 'PLL LOCK=100 free');
+
+  // Verify exact SVG anchors use start/end edge padding so 122 | 121 never collide
+  const largeSvg = buildBitfieldExportSvg(largeDoc, { theme: 'light', includeTitle: true });
+  assert.match(largeSvg, /text-anchor="end" class="bf-bit">122</);
+  assert.match(largeSvg, /text-anchor="start" class="bf-bit">121</);
+
+  // Also verify standard 32-bit proportional mode and dense 128-bit single-lane register
+  assertNoTopOverlap(buildBitfieldRenderPlan(pllLarge, { width: 960, topOffset: 38 }), 'PLL 32-bit proportional');
+  const reg128 = normalizeBitfieldDocument({
+    title: '128-bit Dense',
+    totalBits: 128,
+    lanes: 1,
+    scaleMode: 'proportional',
+    topLabelMode: 'bits',
+    fields: [
+      { id: 'a', bits: 32, name: 'WORD3', color: 'blue' },
+      { id: 'b', bits: 32, name: 'WORD2', color: 'cyan' },
+      { id: 'c', bits: 32, name: 'WORD1', color: 'green' },
+      { id: 'd', bits: 32, name: 'WORD0', color: 'yellow' },
+    ],
+  });
+  assert.ok(reg128);
+  assertNoTopOverlap(buildBitfieldRenderPlan(reg128, { width: 960, topOffset: 38 }), '128-bit proportional');
+});
+
+test('Bitfield textOrientation, RO/RW attr colors, and bold/italic font styles across timing & bitfield SVG export', () => {
+  const pll = createPllCsrBitfieldTemplate();
+  const baseLarge = {
+    ...pll,
+    fields: pll.fields.slice(0, 6).map((f) =>
+      f.id === 'bf-lock'
+        ? { ...f, bits: 100, textColor: '#6d28d9', textBold: true, attrColor: '#15803d', attrBold: true, attrItalic: true }
+        : f,
+    ),
+    fieldTextColor: '#111111',
+    attrTextColor: '#475569',
+    attrTextBold: false,
+    annotationMode: 'table',
+  };
+
+  // textOrientation: 'horizontal' forces ALL 6 labels horizontal
+  const horizDoc = normalizeBitfieldDocument({ ...baseLarge, textOrientation: 'horizontal' });
+  assert.ok(horizDoc);
+  const horizPlan = buildBitfieldRenderPlan(horizDoc, { width: 960, topOffset: 38 });
+  for (const c of horizPlan.lanes[0].cells) {
+    assert.equal(c.labelMode, 'horizontal', `expected ${c.cell.field.name} to be horizontal`);
+  }
+  const horizSvg = buildBitfieldExportSvg(horizDoc, { theme: 'light', includeTitle: true });
+  assert.match(horizSvg, /style="fill:#6d28d9;font-weight:700".*>LOCK</);
+  assert.match(horizSvg, /style="fill:#15803d;font-weight:700;font-style:italic">RO</);
+  assert.match(horizSvg, /style="fill:#475569">RW</);
+
+  // textOrientation: 'vertical' forces ALL 6 labels vertical
+  const vertDoc = normalizeBitfieldDocument({ ...baseLarge, textOrientation: 'vertical' });
+  assert.ok(vertDoc);
+  const vertPlan = buildBitfieldRenderPlan(vertDoc, { width: 960, topOffset: 38 });
+  for (const c of vertPlan.lanes[0].cells) {
+    assert.equal(c.labelMode, 'vertical', `expected ${c.cell.field.name} to be vertical`);
+  }
+
+  // Timing diagram bold/italic signal names
+  const serdes = createSerdesTemplate();
+  const styledTiming = normalizeDocument(
+    JSON.parse(
+      JSON.stringify({
+        ...serdes,
+        signalNameColor: '#111111',
+        signalNameBold: true,
+        signals: serdes.signals.map((s, idx) =>
+          idx === 1 ? { ...s, nameColor: '#c92a2a', nameItalic: true, nameBold: false } : s,
+        ),
+      }),
+    ),
+  );
+  assert.ok(styledTiming);
+  assert.equal(styledTiming.signalNameBold, true);
+  assert.equal(styledTiming.signals[1].nameBold, false);
+  assert.equal(styledTiming.signals[1].nameItalic, true);
+  const timingSvg = buildExportSvg(styledTiming, {
+    theme: 'light',
+    includeTitle: true,
+    includeCursors: true,
+    includeGrid: true,
+  });
+  assert.match(timingSvg, /style="fill:#111111;font-weight:700">CLK_DIV2</);
+  assert.match(timingSvg, /style="fill:#c92a2a;font-style:italic">TX_EN</);
+});

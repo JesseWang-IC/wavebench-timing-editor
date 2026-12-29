@@ -7,6 +7,7 @@ import {
   type BitfieldColorKey,
   type BitfieldDocument,
   type BitfieldScaleMode,
+  type BitfieldTextOrientation,
   type BitfieldTopLabelMode,
   type ComputedBitfieldCell,
 } from './bitfield.ts';
@@ -14,6 +15,15 @@ import {
 export type BitfieldLabelMode = 'horizontal' | 'vertical' | 'binary' | 'none';
 
 export type BitfieldCalloutKind = 'direct' | 'left-elbow' | 'right-elbow' | 'centered';
+
+export type BitfieldTopBitLabel = {
+  text: string;
+  x: number;
+  textAnchor: 'start' | 'middle' | 'end';
+  fontSize: number;
+  /** Occupied horizontal interval [left, right] for overlap verification tests. */
+  interval: [number, number];
+};
 
 export type BitfieldCellRenderPlan = {
   cell: ComputedBitfieldCell;
@@ -26,9 +36,16 @@ export type BitfieldCellRenderPlan = {
   labelMode: BitfieldLabelMode;
   labelFontSize: number;
   topLabel: string;
+  topLabelFontSize: number;
+  topBitLabels: BitfieldTopBitLabel[];
   variable: boolean;
   showBitTicks: boolean;
   textColor?: string;
+  textBold: boolean;
+  textItalic: boolean;
+  attrColor?: string;
+  attrBold: boolean;
+  attrItalic: boolean;
   attrText: string;
   noteLines: string[];
 };
@@ -56,6 +73,9 @@ export type BitfieldCalloutPlan = {
   textX: number;
   topY: number;
   attrText: string;
+  attrColor?: string;
+  attrBold: boolean;
+  attrItalic: boolean;
   noteLines: string[];
   /** Occupied horizontal text interval (used for layout & overlap verification tests). */
   interval: [number, number];
@@ -106,6 +126,9 @@ export type BitfieldTableRowPlan = {
   color: BitfieldColorKey;
   reserved: boolean;
   attr: string;
+  attrColor?: string;
+  attrBold: boolean;
+  attrItalic: boolean;
   reset: string;
   descLines: string[];
   y: number;
@@ -127,6 +150,7 @@ export type BitfieldRenderPlan = {
   annotationMode: BitfieldAnnotationMode;
   scaleMode: BitfieldScaleMode;
   topLabelMode: BitfieldTopLabelMode;
+  textOrientation: BitfieldTextOrientation;
   hasCustomWidths: boolean;
   totalWidth: number;
   padX: number;
@@ -261,6 +285,9 @@ type PendingCalloutItem = {
   blockH: number;
   naturalInterval: [number, number];
   naturalTextX: number;
+  attrColor?: string;
+  attrBold: boolean;
+  attrItalic: boolean;
 };
 
 type PlacementCandidate = {
@@ -342,6 +369,9 @@ function layoutLaneCallouts(
       anchorX: c.cx,
       cellW: c.w,
       attrText: c.attrText,
+      attrColor: c.attrColor,
+      attrBold: c.attrBold,
+      attrItalic: c.attrItalic,
       noteLines: c.noteLines,
       blockW,
       blockH,
@@ -548,6 +578,9 @@ function layoutLaneCallouts(
       textX: d.textX,
       topY,
       attrText: d.item.attrText,
+      attrColor: d.item.attrColor,
+      attrBold: d.item.attrBold,
+      attrItalic: d.item.attrItalic,
       noteLines: d.item.noteLines,
       interval: d.interval,
       verticalSpan: [topY, topY + d.item.blockH],
@@ -574,6 +607,77 @@ function defaultFreeWeight(cell: ComputedBitfieldCell): number {
   return base + Math.log2(Math.max(1, cell.field.bits)) * 10 + (cell.field.variable ? 76 : 0);
 }
 
+function buildTopBitLabels(cell: ComputedBitfieldCell, x: number, w: number, cx: number): BitfieldTopBitLabel[] {
+  const edgePad = 4;
+  if (cell.field.bits === 1) {
+    const text = String(cell.msb);
+    const maxW = Math.max(6, w - 4);
+    const fontSize = [11, 10, 9, 8.5].find((sz) => estimateTextWidth(text, sz) <= maxW) ?? 8.5;
+    const tw = estimateTextWidth(text, fontSize);
+    return [
+      {
+        text,
+        x: cx,
+        textAnchor: 'middle',
+        fontSize,
+        interval: [cx - tw / 2, cx + tw / 2],
+      },
+    ];
+  }
+
+  const msbStr = String(cell.msb);
+  const lsbStr = String(cell.lsb);
+  const availW = Math.max(0, w - edgePad * 2);
+  const pairFontSize = [11, 10, 9.5].find(
+    (sz) => estimateTextWidth(msbStr, sz) + estimateTextWidth(lsbStr, sz) + 6 <= availW,
+  );
+  if (pairFontSize !== undefined) {
+    const msbW = estimateTextWidth(msbStr, pairFontSize);
+    const lsbW = estimateTextWidth(lsbStr, pairFontSize);
+    return [
+      {
+        text: msbStr,
+        x: x + edgePad,
+        textAnchor: 'start',
+        fontSize: pairFontSize,
+        interval: [x + edgePad, x + edgePad + msbW],
+      },
+      {
+        text: lsbStr,
+        x: x + w - edgePad,
+        textAnchor: 'end',
+        fontSize: pairFontSize,
+        interval: [x + w - edgePad - lsbW, x + w - edgePad],
+      },
+    ];
+  }
+
+  const rangeText = `${msbStr}:${lsbStr}`;
+  if (estimateTextWidth(rangeText, 9.5) <= Math.max(6, w - 4)) {
+    const tw = estimateTextWidth(rangeText, 9.5);
+    return [
+      {
+        text: rangeText,
+        x: cx,
+        textAnchor: 'middle',
+        fontSize: 9.5,
+        interval: [cx - tw / 2, cx + tw / 2],
+      },
+    ];
+  }
+
+  const fallbackW = estimateTextWidth(msbStr, 9);
+  return [
+    {
+      text: msbStr,
+      x: cx,
+      textAnchor: 'middle',
+      fontSize: 9,
+      interval: [cx - fallbackW / 2, cx + fallbackW / 2],
+    },
+  ];
+}
+
 export function buildBitfieldRenderPlan(
   doc: BitfieldDocument,
   options?: { width?: number; topOffset?: number },
@@ -586,6 +690,10 @@ export function buildBitfieldRenderPlan(
       : scaleMode === 'free'
         ? 'length'
         : 'bits';
+  const textOrientation: BitfieldTextOrientation =
+    doc.textOrientation === 'horizontal' || doc.textOrientation === 'vertical'
+      ? doc.textOrientation
+      : 'auto';
   const hasCustomWidths = hasCustomBitfieldWidths(doc);
 
   const totalWidth = Math.max(760, options?.width ?? 960);
@@ -679,19 +787,32 @@ export function buildBitfieldRenderPlan(
         labelMode = 'binary';
         labelFontSize = Math.min(13, Math.max(9.5, bitW * 0.62));
       } else if (rawName) {
-        const innerW = Math.max(6, w - 8);
-        const fitSize = [13, 12, 11, 10.5].find(
-          (sz) => estimateTextWidth(rawName, sz) <= innerW,
-        );
-        if (fitSize !== undefined) {
+        const innerW = Math.max(6, w - 6);
+        if (textOrientation === 'horizontal') {
           labelMode = 'horizontal';
-          labelFontSize = fitSize;
-        } else {
+          labelFontSize =
+            [13, 12, 11, 10, 9, 8.5].find((sz) => estimateTextWidth(rawName, sz) <= innerW) ?? 8.5;
+        } else if (textOrientation === 'vertical') {
           labelMode = 'vertical';
           const vertSize = w < 20 || estimateTextWidth(rawName, 11.5) > 96 ? 10.5 : 11.5;
           labelFontSize = vertSize;
           hasVertical = true;
           maxVertReqH = Math.max(maxVertReqH, Math.ceil(estimateTextWidth(rawName, vertSize) + 16));
+        } else {
+          // Improved 'auto': allow shrinking down to 9.5px horizontally before rotating vertically
+          const fitSize = [13, 12, 11, 10, 9.5].find(
+            (sz) => estimateTextWidth(rawName, sz) <= Math.max(6, w - 8),
+          );
+          if (fitSize !== undefined) {
+            labelMode = 'horizontal';
+            labelFontSize = fitSize;
+          } else {
+            labelMode = 'vertical';
+            const vertSize = w < 20 || estimateTextWidth(rawName, 11.5) > 96 ? 10.5 : 11.5;
+            labelFontSize = vertSize;
+            hasVertical = true;
+            maxVertReqH = Math.max(maxVertReqH, Math.ceil(estimateTextWidth(rawName, vertSize) + 16));
+          }
         }
       }
 
@@ -705,6 +826,13 @@ export function buildBitfieldRenderPlan(
         .map((l) => l.trim())
         .filter(Boolean);
 
+      const topLabel = topLabelMode === 'length' ? formatBitfieldLengthShort(cell.field) : '';
+      const topLabelFontSize =
+        topLabel && topLabelMode === 'length'
+          ? ([11, 10, 9.5].find((sz) => estimateTextWidth(topLabel, sz) <= Math.max(8, w - 6)) ?? 9.5)
+          : 11;
+      const topBitLabels = topLabelMode === 'bits' ? buildTopBitLabels(cell, x, w, cx) : [];
+
       return {
         cell,
         x,
@@ -713,10 +841,17 @@ export function buildBitfieldRenderPlan(
         rawName,
         labelMode,
         labelFontSize,
-        topLabel: topLabelMode === 'length' ? formatBitfieldLengthShort(cell.field) : '',
+        topLabel,
+        topLabelFontSize,
+        topBitLabels,
         variable: Boolean(cell.field.variable),
         showBitTicks: scaleMode === 'proportional' && !hasLaneCustomWidth && !cell.field.variable,
         textColor: cell.field.textColor ?? doc.fieldTextColor,
+        textBold: cell.field.textBold ?? doc.fieldTextBold ?? false,
+        textItalic: cell.field.textItalic ?? doc.fieldTextItalic ?? false,
+        attrColor: cell.field.attrColor ?? doc.attrTextColor,
+        attrBold: cell.field.attrBold ?? doc.attrTextBold ?? false,
+        attrItalic: cell.field.attrItalic ?? doc.attrTextItalic ?? false,
         attrText,
         noteLines,
       };
@@ -833,6 +968,9 @@ export function buildBitfieldRenderPlan(
         color: cell.field.color,
         reserved: Boolean(cell.field.reserved),
         attr: cell.field.attr?.trim() || '—',
+        attrColor: cell.field.attrColor ?? doc.attrTextColor,
+        attrBold: cell.field.attrBold ?? doc.attrTextBold ?? false,
+        attrItalic: cell.field.attrItalic ?? doc.attrTextItalic ?? false,
         reset: cell.field.reset?.trim() || '—',
         descLines,
         y: rowY,
@@ -860,6 +998,7 @@ export function buildBitfieldRenderPlan(
     annotationMode,
     scaleMode,
     topLabelMode,
+    textOrientation,
     hasCustomWidths,
     totalWidth,
     padX,

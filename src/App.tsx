@@ -1006,8 +1006,8 @@ export default function App() {
                 setViewRange([0, nextDuration]);
               }}
               onUpdateSnap={(snap) => updateActiveTiming((prev) => ({ ...prev, snap }))}
-              onUpdateSignalNameColor={(signalNameColor) =>
-                updateActiveTiming((prev) => ({ ...prev, signalNameColor }))
+              onUpdateSignalNameStyle={(patch) =>
+                updateActiveTiming((prev) => ({ ...prev, ...patch }))
               }
               onUpdateSignalMeta={(id, patch) =>
                 updateActiveTiming((prev) => ({

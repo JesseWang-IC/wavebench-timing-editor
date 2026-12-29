@@ -13,6 +13,7 @@ export type BitfieldColorKey = (typeof BITFIELD_COLORS)[number]['value'];
 export type BitfieldAnnotationMode = 'callout' | 'table';
 export type BitfieldScaleMode = 'proportional' | 'free';
 export type BitfieldTopLabelMode = 'bits' | 'length' | 'none';
+export type BitfieldTextOrientation = 'auto' | 'horizontal' | 'vertical';
 
 export type BitfieldField = {
   id: string;
@@ -31,6 +32,12 @@ export type BitfieldField = {
   variable?: boolean;
   /** Exact #rrggbb per-field override for box label text color. */
   textColor?: string;
+  textBold?: boolean;
+  textItalic?: boolean;
+  /** Exact #rrggbb per-field override for RO/RW access attribute color. */
+  attrColor?: string;
+  attrBold?: boolean;
+  attrItalic?: boolean;
 };
 
 export type BitfieldDocument = {
@@ -42,8 +49,15 @@ export type BitfieldDocument = {
   annotationMode?: BitfieldAnnotationMode;
   scaleMode?: BitfieldScaleMode;
   topLabelMode?: BitfieldTopLabelMode;
+  textOrientation?: BitfieldTextOrientation;
   /** Exact #rrggbb global default font color for box labels. */
   fieldTextColor?: string;
+  fieldTextBold?: boolean;
+  fieldTextItalic?: boolean;
+  /** Exact #rrggbb global default font color for RO/RW access attributes. */
+  attrTextColor?: string;
+  attrTextBold?: boolean;
+  attrTextItalic?: boolean;
   fields: BitfieldField[];
 };
 
@@ -140,6 +154,11 @@ export function normalizeBitfieldDocument(value: unknown): BitfieldDocument | nu
         : undefined;
     const lengthLabel = typeof f.lengthLabel === 'string' && f.lengthLabel.trim() ? f.lengthLabel.trim() : undefined;
     const textColor = normalizeExactHex(f.textColor);
+    const textBold = typeof f.textBold === 'boolean' ? f.textBold : undefined;
+    const textItalic = typeof f.textItalic === 'boolean' ? f.textItalic : undefined;
+    const attrColor = normalizeExactHex(f.attrColor);
+    const attrBold = typeof f.attrBold === 'boolean' ? f.attrBold : undefined;
+    const attrItalic = typeof f.attrItalic === 'boolean' ? f.attrItalic : undefined;
     return [
       {
         id,
@@ -154,6 +173,11 @@ export function normalizeBitfieldDocument(value: unknown): BitfieldDocument | nu
         ...(lengthLabel !== undefined ? { lengthLabel } : {}),
         ...(f.variable === true ? { variable: true } : {}),
         ...(textColor ? { textColor } : {}),
+        ...(textBold !== undefined ? { textBold } : {}),
+        ...(textItalic !== undefined ? { textItalic } : {}),
+        ...(attrColor ? { attrColor } : {}),
+        ...(attrBold !== undefined ? { attrBold } : {}),
+        ...(attrItalic !== undefined ? { attrItalic } : {}),
       },
     ];
   });
@@ -166,7 +190,16 @@ export function normalizeBitfieldDocument(value: unknown): BitfieldDocument | nu
       : scaleMode === 'free'
         ? 'length'
         : 'bits';
+  const textOrientation: BitfieldTextOrientation =
+    rec.textOrientation === 'horizontal' || rec.textOrientation === 'vertical'
+      ? rec.textOrientation
+      : 'auto';
   const fieldTextColor = normalizeExactHex(rec.fieldTextColor);
+  const fieldTextBold = rec.fieldTextBold === true ? true : undefined;
+  const fieldTextItalic = rec.fieldTextItalic === true ? true : undefined;
+  const attrTextColor = normalizeExactHex(rec.attrTextColor);
+  const attrTextBold = rec.attrTextBold === true ? true : undefined;
+  const attrTextItalic = rec.attrTextItalic === true ? true : undefined;
 
   return {
     title: typeof rec.title === 'string' && rec.title.trim() ? rec.title.trim() : 'Register Bitfield',
@@ -177,7 +210,13 @@ export function normalizeBitfieldDocument(value: unknown): BitfieldDocument | nu
     annotationMode: rec.annotationMode === 'table' ? 'table' : 'callout',
     scaleMode,
     topLabelMode,
+    textOrientation,
     ...(fieldTextColor ? { fieldTextColor } : {}),
+    ...(fieldTextBold ? { fieldTextBold } : {}),
+    ...(fieldTextItalic ? { fieldTextItalic } : {}),
+    ...(attrTextColor ? { attrTextColor } : {}),
+    ...(attrTextBold ? { attrTextBold } : {}),
+    ...(attrTextItalic ? { attrTextItalic } : {}),
     fields,
   };
 }
@@ -264,6 +303,11 @@ export function splitBitfieldField(doc: BitfieldDocument, fieldId: string): Bitf
       color: target.color,
       reserved: target.reserved,
       ...(target.textColor ? { textColor: target.textColor } : {}),
+      ...(target.textBold !== undefined ? { textBold: target.textBold } : {}),
+      ...(target.textItalic !== undefined ? { textItalic: target.textItalic } : {}),
+      ...(target.attrColor ? { attrColor: target.attrColor } : {}),
+      ...(target.attrBold !== undefined ? { attrBold: target.attrBold } : {}),
+      ...(target.attrItalic !== undefined ? { attrItalic: target.attrItalic } : {}),
       ...(rightWeight !== undefined ? { widthWeight: rightWeight } : {}),
     },
   );

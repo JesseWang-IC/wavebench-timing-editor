@@ -192,13 +192,42 @@ export default function BitfieldInspector({
           </div>
 
           <div className="wb-field">
-            <span>框内文字默认颜色</span>
+            <span>框内文字方向</span>
+            <div className="wb-btn-grid-3" role="group" aria-label="框内文字方向">
+              {([
+                ['auto', '自动'],
+                ['horizontal', '统一横排'],
+                ['vertical', '统一竖排'],
+              ] as const).map(([val, label]) => {
+                const active = (doc.textOrientation ?? 'auto') === val;
+                return (
+                  <button
+                    key={val}
+                    type="button"
+                    className={`wb-btn wb-btn-bordered ${active ? 'is-active' : ''}`}
+                    onClick={() => onUpdateDoc({ textOrientation: val })}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="wb-field">
+            <span>框内文字默认样式</span>
             <div className="wb-color-row">
               <button
                 type="button"
-                className={`wb-btn wb-btn-bordered wb-color-reset-btn ${!doc.fieldTextColor ? 'is-active' : ''}`}
-                title="恢复主题默认文字颜色"
-                onClick={() => onUpdateDoc({ fieldTextColor: undefined })}
+                className={`wb-btn wb-btn-bordered wb-color-reset-btn ${!doc.fieldTextColor && !doc.fieldTextBold && !doc.fieldTextItalic ? 'is-active' : ''}`}
+                title="恢复主题默认框内文字样式"
+                onClick={() =>
+                  onUpdateDoc({
+                    fieldTextColor: undefined,
+                    fieldTextBold: undefined,
+                    fieldTextItalic: undefined,
+                  })
+                }
               >
                 默认
               </button>
@@ -220,6 +249,80 @@ export default function BitfieldInspector({
                 value={doc.fieldTextColor ?? '#111111'}
                 onChange={(e) => onUpdateDoc({ fieldTextColor: e.target.value })}
               />
+              <button
+                type="button"
+                className={`wb-btn wb-btn-bordered wb-font-style-btn is-bold ${doc.fieldTextBold ? 'is-active' : ''}`}
+                title="全局框内文字加粗"
+                aria-label="全局框内文字加粗"
+                onClick={() => onUpdateDoc({ fieldTextBold: doc.fieldTextBold ? undefined : true })}
+              >
+                B
+              </button>
+              <button
+                type="button"
+                className={`wb-btn wb-btn-bordered wb-font-style-btn is-italic ${doc.fieldTextItalic ? 'is-active' : ''}`}
+                title="全局框内文字倾斜"
+                aria-label="全局框内文字倾斜"
+                onClick={() => onUpdateDoc({ fieldTextItalic: doc.fieldTextItalic ? undefined : true })}
+              >
+                I
+              </button>
+            </div>
+          </div>
+
+          <div className="wb-field">
+            <span>读写属性默认样式（RO / RW）</span>
+            <div className="wb-color-row">
+              <button
+                type="button"
+                className={`wb-btn wb-btn-bordered wb-color-reset-btn ${!doc.attrTextColor && !doc.attrTextBold && !doc.attrTextItalic ? 'is-active' : ''}`}
+                title="恢复主题默认读写属性样式"
+                onClick={() =>
+                  onUpdateDoc({
+                    attrTextColor: undefined,
+                    attrTextBold: undefined,
+                    attrTextItalic: undefined,
+                  })
+                }
+              >
+                默认
+              </button>
+              {SIGNAL_NAME_COLORS.map((c) => (
+                <button
+                  key={c.value}
+                  type="button"
+                  className={`wb-color-dot ${doc.attrTextColor === c.value ? 'is-active' : ''}`}
+                  style={{ backgroundColor: c.value }}
+                  title={c.name}
+                  onClick={() => onUpdateDoc({ attrTextColor: c.value })}
+                />
+              ))}
+              <input
+                type="color"
+                className="wb-color-picker"
+                aria-label="自定义读写属性默认颜色"
+                title="自定义颜色"
+                value={doc.attrTextColor ?? '#0041c4'}
+                onChange={(e) => onUpdateDoc({ attrTextColor: e.target.value })}
+              />
+              <button
+                type="button"
+                className={`wb-btn wb-btn-bordered wb-font-style-btn is-bold ${doc.attrTextBold ? 'is-active' : ''}`}
+                title="全局读写属性加粗"
+                aria-label="全局读写属性加粗"
+                onClick={() => onUpdateDoc({ attrTextBold: doc.attrTextBold ? undefined : true })}
+              >
+                B
+              </button>
+              <button
+                type="button"
+                className={`wb-btn wb-btn-bordered wb-font-style-btn is-italic ${doc.attrTextItalic ? 'is-active' : ''}`}
+                title="全局读写属性倾斜"
+                aria-label="全局读写属性倾斜"
+                onClick={() => onUpdateDoc({ attrTextItalic: doc.attrTextItalic ? undefined : true })}
+              >
+                I
+              </button>
             </div>
           </div>
         </section>
@@ -323,13 +426,19 @@ export default function BitfieldInspector({
             </label>
 
             <div className="wb-field">
-              <span>框内文字颜色（单格覆盖）</span>
+              <span>框内文字样式（单格覆盖）</span>
               <div className="wb-color-row">
                 <button
                   type="button"
-                  className={`wb-btn wb-btn-bordered wb-color-reset-btn ${!field.textColor ? 'is-active' : ''}`}
-                  title="跟随全局文字颜色"
-                  onClick={() => onUpdateField(field.id, { textColor: undefined })}
+                  className={`wb-btn wb-btn-bordered wb-color-reset-btn ${!field.textColor && field.textBold === undefined && field.textItalic === undefined ? 'is-active' : ''}`}
+                  title="跟随全局文字样式"
+                  onClick={() =>
+                    onUpdateField(field.id, {
+                      textColor: undefined,
+                      textBold: undefined,
+                      textItalic: undefined,
+                    })
+                  }
                 >
                   跟随全局
                 </button>
@@ -351,6 +460,88 @@ export default function BitfieldInspector({
                   value={field.textColor ?? doc.fieldTextColor ?? '#111111'}
                   onChange={(e) => onUpdateField(field.id, { textColor: e.target.value })}
                 />
+                <button
+                  type="button"
+                  className={`wb-btn wb-btn-bordered wb-font-style-btn is-bold ${(field.textBold ?? doc.fieldTextBold) ? 'is-active' : ''}`}
+                  title="单格文字加粗"
+                  aria-label="单格文字加粗"
+                  onClick={() =>
+                    onUpdateField(field.id, { textBold: !(field.textBold ?? doc.fieldTextBold) })
+                  }
+                >
+                  B
+                </button>
+                <button
+                  type="button"
+                  className={`wb-btn wb-btn-bordered wb-font-style-btn is-italic ${(field.textItalic ?? doc.fieldTextItalic) ? 'is-active' : ''}`}
+                  title="单格文字倾斜"
+                  aria-label="单格文字倾斜"
+                  onClick={() =>
+                    onUpdateField(field.id, { textItalic: !(field.textItalic ?? doc.fieldTextItalic) })
+                  }
+                >
+                  I
+                </button>
+              </div>
+            </div>
+
+            <div className="wb-field">
+              <span>读写属性样式（RO / RW 单格覆盖）</span>
+              <div className="wb-color-row">
+                <button
+                  type="button"
+                  className={`wb-btn wb-btn-bordered wb-color-reset-btn ${!field.attrColor && field.attrBold === undefined && field.attrItalic === undefined ? 'is-active' : ''}`}
+                  title="跟随全局读写属性样式"
+                  onClick={() =>
+                    onUpdateField(field.id, {
+                      attrColor: undefined,
+                      attrBold: undefined,
+                      attrItalic: undefined,
+                    })
+                  }
+                >
+                  跟随全局
+                </button>
+                {SIGNAL_NAME_COLORS.map((c) => (
+                  <button
+                    key={c.value}
+                    type="button"
+                    className={`wb-color-dot ${field.attrColor === c.value ? 'is-active' : ''}`}
+                    style={{ backgroundColor: c.value }}
+                    title={c.name}
+                    onClick={() => onUpdateField(field.id, { attrColor: c.value })}
+                  />
+                ))}
+                <input
+                  type="color"
+                  className="wb-color-picker"
+                  aria-label="自定义字段读写属性颜色"
+                  title="自定义颜色"
+                  value={field.attrColor ?? doc.attrTextColor ?? '#0041c4'}
+                  onChange={(e) => onUpdateField(field.id, { attrColor: e.target.value })}
+                />
+                <button
+                  type="button"
+                  className={`wb-btn wb-btn-bordered wb-font-style-btn is-bold ${(field.attrBold ?? doc.attrTextBold) ? 'is-active' : ''}`}
+                  title="单格读写属性加粗"
+                  aria-label="单格读写属性加粗"
+                  onClick={() =>
+                    onUpdateField(field.id, { attrBold: !(field.attrBold ?? doc.attrTextBold) })
+                  }
+                >
+                  B
+                </button>
+                <button
+                  type="button"
+                  className={`wb-btn wb-btn-bordered wb-font-style-btn is-italic ${(field.attrItalic ?? doc.attrTextItalic) ? 'is-active' : ''}`}
+                  title="单格读写属性倾斜"
+                  aria-label="单格读写属性倾斜"
+                  onClick={() =>
+                    onUpdateField(field.id, { attrItalic: !(field.attrItalic ?? doc.attrTextItalic) })
+                  }
+                >
+                  I
+                </button>
               </div>
             </div>
 

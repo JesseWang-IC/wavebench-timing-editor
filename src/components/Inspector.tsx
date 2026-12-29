@@ -29,8 +29,8 @@ type Props = {
   onUpdateTitle: (title: string) => void;
   onUpdateDuration: (duration: number) => void;
   onUpdateSnap: (snap: number) => void;
-  onUpdateSignalNameColor: (color: string | undefined) => void;
-  onUpdateSignalMeta: (id: string, patch: Partial<Pick<Signal, 'name' | 'color' | 'nameColor' | 'locked' | 'hidden' | 'bitEdgeStyle'>>) => void;
+  onUpdateSignalNameStyle: (patch: { signalNameColor?: string; signalNameBold?: boolean; signalNameItalic?: boolean }) => void;
+  onUpdateSignalMeta: (id: string, patch: Partial<Pick<Signal, 'name' | 'color' | 'nameColor' | 'nameBold' | 'nameItalic' | 'locked' | 'hidden' | 'bitEdgeStyle'>>) => void;
   onUpdateSignalTiming: (id: string, patch: Partial<Pick<Signal, 'period' | 'high' | 'delay'>>) => void;
   onDeleteSignal: (id: string) => void;
   onUpdateCell: (signalId: string, segmentIndex: number, label: string, color: string, kind: DataCellKind) => void;
@@ -54,7 +54,7 @@ export default function Inspector({
   onUpdateTitle,
   onUpdateDuration,
   onUpdateSnap,
-  onUpdateSignalNameColor,
+  onUpdateSignalNameStyle,
   onUpdateSignalMeta,
   onUpdateSignalTiming,
   onDeleteSignal,
@@ -156,13 +156,19 @@ export default function Inspector({
             </label>
           </div>
           <div className="wb-field">
-            <span>信号名默认颜色</span>
+            <span>信号名默认样式</span>
             <div className="wb-color-row">
               <button
                 type="button"
-                className={`wb-btn wb-btn-bordered wb-color-reset-btn ${!doc.signalNameColor ? 'is-active' : ''}`}
-                title="恢复主题默认信号名颜色"
-                onClick={() => onUpdateSignalNameColor(undefined)}
+                className={`wb-btn wb-btn-bordered wb-color-reset-btn ${!doc.signalNameColor && !doc.signalNameBold && !doc.signalNameItalic ? 'is-active' : ''}`}
+                title="恢复主题默认信号名样式"
+                onClick={() =>
+                  onUpdateSignalNameStyle({
+                    signalNameColor: undefined,
+                    signalNameBold: undefined,
+                    signalNameItalic: undefined,
+                  })
+                }
               >
                 默认
               </button>
@@ -173,7 +179,7 @@ export default function Inspector({
                   className={`wb-color-dot ${doc.signalNameColor === c.value ? 'is-active' : ''}`}
                   style={{ backgroundColor: c.value }}
                   title={c.name}
-                  onClick={() => onUpdateSignalNameColor(c.value)}
+                  onClick={() => onUpdateSignalNameStyle({ signalNameColor: c.value })}
                 />
               ))}
               <input
@@ -182,8 +188,26 @@ export default function Inspector({
                 aria-label="自定义信号名默认颜色"
                 title="自定义颜色"
                 value={doc.signalNameColor ?? '#0041c4'}
-                onChange={(event) => onUpdateSignalNameColor(event.target.value)}
+                onChange={(event) => onUpdateSignalNameStyle({ signalNameColor: event.target.value })}
               />
+              <button
+                type="button"
+                className={`wb-btn wb-btn-bordered wb-font-style-btn is-bold ${doc.signalNameBold ? 'is-active' : ''}`}
+                title="全局信号名加粗"
+                aria-label="全局信号名加粗"
+                onClick={() => onUpdateSignalNameStyle({ signalNameBold: doc.signalNameBold ? undefined : true })}
+              >
+                B
+              </button>
+              <button
+                type="button"
+                className={`wb-btn wb-btn-bordered wb-font-style-btn is-italic ${doc.signalNameItalic ? 'is-active' : ''}`}
+                title="全局信号名倾斜"
+                aria-label="全局信号名倾斜"
+                onClick={() => onUpdateSignalNameStyle({ signalNameItalic: doc.signalNameItalic ? undefined : true })}
+              >
+                I
+              </button>
             </div>
           </div>
         </section>
@@ -499,14 +523,20 @@ export default function Inspector({
             </label>
 
             <div className="wb-field">
-              <span>名称颜色（单行覆盖）</span>
+              <span>名称样式（单行覆盖）</span>
               <div className="wb-color-row">
                 <button
                   type="button"
-                  className={`wb-btn wb-btn-bordered wb-color-reset-btn ${!selectedSignal.nameColor ? 'is-active' : ''}`}
+                  className={`wb-btn wb-btn-bordered wb-color-reset-btn ${!selectedSignal.nameColor && selectedSignal.nameBold === undefined && selectedSignal.nameItalic === undefined ? 'is-active' : ''}`}
                   disabled={selectedSignal.locked}
-                  title="跟随全局默认颜色"
-                  onClick={() => onUpdateSignalMeta(selectedSignal.id, { nameColor: undefined })}
+                  title="跟随全局默认样式"
+                  onClick={() =>
+                    onUpdateSignalMeta(selectedSignal.id, {
+                      nameColor: undefined,
+                      nameBold: undefined,
+                      nameItalic: undefined,
+                    })
+                  }
                 >
                   跟随全局
                 </button>
@@ -530,6 +560,34 @@ export default function Inspector({
                   value={selectedSignal.nameColor ?? doc.signalNameColor ?? '#0041c4'}
                   onChange={(event) => onUpdateSignalMeta(selectedSignal.id, { nameColor: event.target.value })}
                 />
+                <button
+                  type="button"
+                  className={`wb-btn wb-btn-bordered wb-font-style-btn is-bold ${(selectedSignal.nameBold ?? doc.signalNameBold) ? 'is-active' : ''}`}
+                  disabled={selectedSignal.locked}
+                  title="单行信号名加粗"
+                  aria-label="单行信号名加粗"
+                  onClick={() =>
+                    onUpdateSignalMeta(selectedSignal.id, {
+                      nameBold: !(selectedSignal.nameBold ?? doc.signalNameBold),
+                    })
+                  }
+                >
+                  B
+                </button>
+                <button
+                  type="button"
+                  className={`wb-btn wb-btn-bordered wb-font-style-btn is-italic ${(selectedSignal.nameItalic ?? doc.signalNameItalic) ? 'is-active' : ''}`}
+                  disabled={selectedSignal.locked}
+                  title="单行信号名倾斜"
+                  aria-label="单行信号名倾斜"
+                  onClick={() =>
+                    onUpdateSignalMeta(selectedSignal.id, {
+                      nameItalic: !(selectedSignal.nameItalic ?? doc.signalNameItalic),
+                    })
+                  }
+                >
+                  I
+                </button>
               </div>
             </div>
 

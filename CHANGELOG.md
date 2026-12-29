@@ -9,8 +9,11 @@
   - Added clean bracket-free **`topLabelMode: 'bits' | 'length' | 'none'`** (`数字` / `短标` / `隐藏`).
   - Drag any vertical divider between adjacent bitfield/frame boxes directly on canvas to resize their visual widths (`widthWeight`) without altering bit counts; double-click a divider or click **`↺ 恢复比例`** to reset cleanly to the default ratio.
   - All interactive header pills, reset buttons, and drag handles live strictly in the editor UI and never appear in exported SVG/PNG.
-- **Customizable Bitfield / Frame Box Label Text Color**:
-  - Added global default box-label font color (`fieldTextColor`) and per-field override (`textColor`) with presets, custom color picker, and reset buttons (`默认` / `跟随全局`), preserving exact `#rrggbb` across canvas, JSON, SVG/PNG export, and MCP.
+- **Customizable Box Label, `RO / RW` Attribute Colors, Orientation & Bold/Italic Styles**:
+  - Added global default box-label font color (`fieldTextColor`) and per-field override (`textColor`), plus global/per-field **`RO / RW` access attribute colors** (`attrTextColor` / `attrColor`) synced across both `callout` and `table` modes.
+  - Added **Bold (`B`)** and **Italic (`I`)** toggles beside every font-color picker (timing signal names, bitfield box labels, and `RO / RW` access attributes), preserving exact `#rrggbb` and styles across canvas, JSON, SVG/PNG export, and MCP.
+  - Added global box text orientation control (**`自动` / `统一横排` / `统一竖排`**, `textOrientation`) and improved `'auto'` horizontal shrinking tolerance before rotating `-90°`.
+  - Fixed top bit-number (`msb` / `lsb`) overlap across dividers on large/multi-digit fields (e.g., `122 | 121`, `15 | 14`, `5 | 4`) with edge-aligned padding and adaptive font sizing, and prevented Bitfield header controls from clipping the right card edge.
 
 ## v0.8.2 — 2026-12-29
 

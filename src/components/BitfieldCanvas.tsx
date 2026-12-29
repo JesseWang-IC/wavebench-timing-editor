@@ -235,14 +235,20 @@ export default function BitfieldCanvas({
           {plan.lanes.map((lane) => (
             <g key={`lane-${lane.laneIndex}`}>
               {lane.cells.map((c) => {
-                const { cell, x, w, cx, boxY, boxH, rawName, labelMode, labelFontSize, topLabel, variable, showBitTicks, textColor } = c;
+                const { cell, x, w, cx, boxY, boxH, rawName, labelMode, labelFontSize, topLabel, topLabelFontSize, topBitLabels, variable, showBitTicks, textColor, textBold, textItalic } = c;
                 const isSelected = cell.field.id === selectedFieldId;
                 const fill = cell.field.reserved
                   ? 'url(#bf-live-rsvd)'
                   : getBitfieldFill(cell.field.color, theme);
                 const clipId = `bf-live-clip-${cell.index}`;
-                const inset = Math.min(w / 2, Math.min(plan.bitW / 2, 12));
                 const cy = boxY + boxH / 2;
+                const labelStyle = {
+                  ...(labelFontSize !== (labelMode === 'vertical' ? 11.5 : 13) ? { fontSize: `${labelFontSize}px` } : {}),
+                  ...(textColor ? { fill: textColor } : {}),
+                  ...(textBold ? { fontWeight: 700 } : {}),
+                  ...(textItalic ? { fontStyle: 'italic' as const } : {}),
+                };
+                const hasLabelStyle = Object.keys(labelStyle).length > 0;
                 const gapHalf = Math.min(6, w * 0.12);
                 const gx1 = cx - gapHalf;
                 const gx2 = cx + gapHalf;
@@ -254,22 +260,19 @@ export default function BitfieldCanvas({
                     className={`wb-bf-cell ${isSelected ? 'is-selected' : ''}`}
                     onClick={() => onSelectField(cell.field.id)}
                   >
-                    {topLabelMode === 'bits' && (
-                      cell.field.bits === 1 ? (
-                        <text x={cx} y={boxY - 6} textAnchor="middle" className="wb-tick-text">
-                          {cell.msb}
+                    {topLabelMode === 'bits' &&
+                      topBitLabels.map((lbl, lIdx) => (
+                        <text
+                          key={`tb-${lIdx}`}
+                          x={lbl.x}
+                          y={boxY - 6}
+                          textAnchor={lbl.textAnchor}
+                          className="wb-tick-text"
+                          style={lbl.fontSize !== 11 ? { fontSize: `${lbl.fontSize}px` } : undefined}
+                        >
+                          {lbl.text}
                         </text>
-                      ) : (
-                        <>
-                          <text x={x + inset} y={boxY - 6} textAnchor="middle" className="wb-tick-text">
-                            {cell.msb}
-                          </text>
-                          <text x={x + w - inset} y={boxY - 6} textAnchor="middle" className="wb-tick-text">
-                            {cell.lsb}
-                          </text>
-                        </>
-                      )
-                    )}
+                      ))}
 
                     {topLabelMode === 'length' && topLabel && (
                       <text
@@ -277,6 +280,7 @@ export default function BitfieldCanvas({
                         y={variable ? boxY - 12 : boxY - 7}
                         textAnchor="middle"
                         className={variable ? 'wb-bf-short-var' : 'wb-tick-text'}
+                        style={topLabelFontSize !== 11 ? { fontSize: `${topLabelFontSize}px` } : undefined}
                       >
                         {topLabel}
                       </text>
@@ -337,10 +341,7 @@ export default function BitfieldCanvas({
                           textAnchor="middle"
                           dominantBaseline="central"
                           className="wb-cell-label"
-                          style={{
-                            ...(labelFontSize !== 13 ? { fontSize: `${labelFontSize}px` } : {}),
-                            ...(textColor ? { fill: textColor } : {}),
-                          }}
+                          style={hasLabelStyle ? labelStyle : undefined}
                         >
                           {ch}
                         </text>
@@ -357,10 +358,7 @@ export default function BitfieldCanvas({
                           textAnchor="middle"
                           dominantBaseline="central"
                           className="wb-cell-label"
-                          style={{
-                            ...(labelFontSize !== 13 ? { fontSize: `${labelFontSize}px` } : {}),
-                            ...(textColor ? { fill: textColor } : {}),
-                          }}
+                          style={hasLabelStyle ? labelStyle : undefined}
                           clipPath={`url(#${clipId})`}
                         >
                           {rawName}
@@ -381,10 +379,7 @@ export default function BitfieldCanvas({
                             dominantBaseline="central"
                             transform={`rotate(-90 ${cx} ${cy})`}
                             className="wb-bf-name-vert"
-                            style={{
-                              fontSize: `${labelFontSize}px`,
-                              ...(textColor ? { fill: textColor } : {}),
-                            }}
+                            style={hasLabelStyle ? labelStyle : undefined}
                           >
                             {rawName}
                           </text>
@@ -438,9 +433,17 @@ export default function BitfieldCanvas({
 
               {lane.callouts.map((co) => {
                 let lineY = co.topY + 11;
-                const lines: Array<{ key: string; text: string; y: number; cls: string }> = [];
+                const attrStyle =
+                  co.attrColor || co.attrBold || co.attrItalic
+                    ? {
+                        ...(co.attrColor ? { fill: co.attrColor } : {}),
+                        ...(co.attrBold ? { fontWeight: 700 } : {}),
+                        ...(co.attrItalic ? { fontStyle: 'italic' as const } : {}),
+                      }
+                    : undefined;
+                const lines: Array<{ key: string; text: string; y: number; cls: string; style?: typeof attrStyle }> = [];
                 if (co.attrText) {
-                  lines.push({ key: 'attr', text: co.attrText, y: lineY, cls: 'wb-bf-attr' });
+                  lines.push({ key: 'attr', text: co.attrText, y: lineY, cls: 'wb-bf-attr', style: attrStyle });
                   lineY += 15;
                 }
                 co.noteLines.forEach((line, lIdx) => {
@@ -476,7 +479,7 @@ export default function BitfieldCanvas({
                       </g>
                     )}
                     {lines.map((l) => (
-                      <text key={l.key} x={co.textX} y={l.y} textAnchor={co.textAnchor} className={l.cls}>
+                      <text key={l.key} x={co.textX} y={l.y} textAnchor={co.textAnchor} className={l.cls} style={l.style}>
                         {l.text}
                       </text>
                     ))}
@@ -549,7 +552,16 @@ export default function BitfieldCanvas({
                             x={cols.accessX}
                             y={firstLineCy}
                             dominantBaseline="central"
-                            className={`wb-bf-table-attr ${row.reserved ? 'is-reserved' : ''}`}
+                            className={`wb-bf-table-attr ${row.reserved && !row.attrColor ? 'is-reserved' : ''}`}
+                            style={
+                              row.attrColor || row.attrBold || row.attrItalic
+                                ? {
+                                    ...(row.attrColor ? { fill: row.attrColor } : {}),
+                                    ...(row.attrBold ? { fontWeight: 700 } : {}),
+                                    ...(row.attrItalic ? { fontStyle: 'italic' as const } : {}),
+                                  }
+                                : undefined
+                            }
                           >
                             {row.attr}
                           </text>

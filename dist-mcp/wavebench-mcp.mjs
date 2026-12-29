@@ -551,7 +551,7 @@ function normalizeBitfieldDocument(value) {
     let f = item, bits = typeof f.bits == "number" && Number.isInteger(f.bits) && f.bits >= 1 && f.bits <= 128 ? f.bits : 1, id = typeof f.id == "string" && f.id.trim() ? f.id : `bf-${idx}`;
     for (; seen.has(id); ) id = `${id}-${idx}`;
     seen.add(id);
-    let widthWeight = typeof f.widthWeight == "number" && Number.isFinite(f.widthWeight) && f.widthWeight > 0 ? Number(f.widthWeight.toFixed(4)) : void 0, lengthLabel = typeof f.lengthLabel == "string" && f.lengthLabel.trim() ? f.lengthLabel.trim() : void 0, textColor = normalizeExactHex(f.textColor);
+    let widthWeight = typeof f.widthWeight == "number" && Number.isFinite(f.widthWeight) && f.widthWeight > 0 ? Number(f.widthWeight.toFixed(4)) : void 0, lengthLabel = typeof f.lengthLabel == "string" && f.lengthLabel.trim() ? f.lengthLabel.trim() : void 0, textColor = normalizeExactHex(f.textColor), textBold = typeof f.textBold == "boolean" ? f.textBold : void 0, textItalic = typeof f.textItalic == "boolean" ? f.textItalic : void 0, attrColor = normalizeExactHex(f.attrColor), attrBold = typeof f.attrBold == "boolean" ? f.attrBold : void 0, attrItalic = typeof f.attrItalic == "boolean" ? f.attrItalic : void 0;
     return [
       {
         id,
@@ -565,12 +565,17 @@ function normalizeBitfieldDocument(value) {
         ...widthWeight !== void 0 ? { widthWeight } : {},
         ...lengthLabel !== void 0 ? { lengthLabel } : {},
         ...f.variable === !0 ? { variable: !0 } : {},
-        ...textColor ? { textColor } : {}
+        ...textColor ? { textColor } : {},
+        ...textBold !== void 0 ? { textBold } : {},
+        ...textItalic !== void 0 ? { textItalic } : {},
+        ...attrColor ? { attrColor } : {},
+        ...attrBold !== void 0 ? { attrBold } : {},
+        ...attrItalic !== void 0 ? { attrItalic } : {}
       }
     ];
   });
   if (!fields.length) return null;
-  let scaleMode = rec.scaleMode === "free" ? "free" : "proportional", topLabelMode = rec.topLabelMode === "bits" || rec.topLabelMode === "length" || rec.topLabelMode === "none" ? rec.topLabelMode : scaleMode === "free" ? "length" : "bits", fieldTextColor = normalizeExactHex(rec.fieldTextColor);
+  let scaleMode = rec.scaleMode === "free" ? "free" : "proportional", topLabelMode = rec.topLabelMode === "bits" || rec.topLabelMode === "length" || rec.topLabelMode === "none" ? rec.topLabelMode : scaleMode === "free" ? "length" : "bits", textOrientation = rec.textOrientation === "horizontal" || rec.textOrientation === "vertical" ? rec.textOrientation : "auto", fieldTextColor = normalizeExactHex(rec.fieldTextColor), fieldTextBold = rec.fieldTextBold === !0 ? !0 : void 0, fieldTextItalic = rec.fieldTextItalic === !0 ? !0 : void 0, attrTextColor = normalizeExactHex(rec.attrTextColor), attrTextBold = rec.attrTextBold === !0 ? !0 : void 0, attrTextItalic = rec.attrTextItalic === !0 ? !0 : void 0;
   return {
     title: typeof rec.title == "string" && rec.title.trim() ? rec.title.trim() : "Register Bitfield",
     totalBits,
@@ -580,7 +585,13 @@ function normalizeBitfieldDocument(value) {
     annotationMode: rec.annotationMode === "table" ? "table" : "callout",
     scaleMode,
     topLabelMode,
+    textOrientation,
     ...fieldTextColor ? { fieldTextColor } : {},
+    ...fieldTextBold ? { fieldTextBold } : {},
+    ...fieldTextItalic ? { fieldTextItalic } : {},
+    ...attrTextColor ? { attrTextColor } : {},
+    ...attrTextBold ? { attrTextBold } : {},
+    ...attrTextItalic ? { attrTextItalic } : {},
     fields
   };
 }
@@ -785,6 +796,9 @@ function layoutLaneCallouts(cells, boxBottom, minX, maxX) {
       anchorX: c.cx,
       cellW: c.w,
       attrText: c.attrText,
+      attrColor: c.attrColor,
+      attrBold: c.attrBold,
+      attrItalic: c.attrItalic,
       noteLines: c.noteLines,
       blockW,
       blockH,
@@ -906,6 +920,9 @@ function layoutLaneCallouts(cells, boxBottom, minX, maxX) {
       textX: d.textX,
       topY,
       attrText: d.item.attrText,
+      attrColor: d.item.attrColor,
+      attrBold: d.item.attrBold,
+      attrItalic: d.item.attrItalic,
       noteLines: d.item.noteLines,
       interval: d.interval,
       verticalSpan: [topY, topY + d.item.blockH],
@@ -925,8 +942,67 @@ function defaultFreeWeight(cell) {
   let rawName = cell.field.name.trim();
   return Math.max(48, estimateTextWidth(rawName || "Field", 13) + 28) + Math.log2(Math.max(1, cell.field.bits)) * 10 + (cell.field.variable ? 76 : 0);
 }
+function buildTopBitLabels(cell, x, w, cx) {
+  if (cell.field.bits === 1) {
+    let text = String(cell.msb), maxW = Math.max(6, w - 4), fontSize = [11, 10, 9, 8.5].find((sz) => estimateTextWidth(text, sz) <= maxW) ?? 8.5, tw = estimateTextWidth(text, fontSize);
+    return [
+      {
+        text,
+        x: cx,
+        textAnchor: "middle",
+        fontSize,
+        interval: [cx - tw / 2, cx + tw / 2]
+      }
+    ];
+  }
+  let msbStr = String(cell.msb), lsbStr = String(cell.lsb), availW = Math.max(0, w - 8), pairFontSize = [11, 10, 9.5].find(
+    (sz) => estimateTextWidth(msbStr, sz) + estimateTextWidth(lsbStr, sz) + 6 <= availW
+  );
+  if (pairFontSize !== void 0) {
+    let msbW = estimateTextWidth(msbStr, pairFontSize), lsbW = estimateTextWidth(lsbStr, pairFontSize);
+    return [
+      {
+        text: msbStr,
+        x: x + 4,
+        textAnchor: "start",
+        fontSize: pairFontSize,
+        interval: [x + 4, x + 4 + msbW]
+      },
+      {
+        text: lsbStr,
+        x: x + w - 4,
+        textAnchor: "end",
+        fontSize: pairFontSize,
+        interval: [x + w - 4 - lsbW, x + w - 4]
+      }
+    ];
+  }
+  let rangeText = `${msbStr}:${lsbStr}`;
+  if (estimateTextWidth(rangeText, 9.5) <= Math.max(6, w - 4)) {
+    let tw = estimateTextWidth(rangeText, 9.5);
+    return [
+      {
+        text: rangeText,
+        x: cx,
+        textAnchor: "middle",
+        fontSize: 9.5,
+        interval: [cx - tw / 2, cx + tw / 2]
+      }
+    ];
+  }
+  let fallbackW = estimateTextWidth(msbStr, 9);
+  return [
+    {
+      text: msbStr,
+      x: cx,
+      textAnchor: "middle",
+      fontSize: 9,
+      interval: [cx - fallbackW / 2, cx + fallbackW / 2]
+    }
+  ];
+}
 function buildBitfieldRenderPlan(doc, options) {
-  let annotationMode = doc.annotationMode === "table" ? "table" : "callout", scaleMode = doc.scaleMode === "free" ? "free" : "proportional", topLabelMode = doc.topLabelMode === "bits" || doc.topLabelMode === "length" || doc.topLabelMode === "none" ? doc.topLabelMode : scaleMode === "free" ? "length" : "bits", hasCustomWidths = hasCustomBitfieldWidths(doc), totalWidth = Math.max(760, options?.width ?? 960), padX = 28, plotW = totalWidth - padX * 2, layout = computeBitfieldLayout(doc), lanesCount = Math.max(1, doc.lanes), bitW = plotW / Math.max(1, layout.bitsPerLane), topOffset = options?.topOffset ?? 16, minX = 10, maxX = totalWidth - 10, lanes = [], currentY = topOffset;
+  let annotationMode = doc.annotationMode === "table" ? "table" : "callout", scaleMode = doc.scaleMode === "free" ? "free" : "proportional", topLabelMode = doc.topLabelMode === "bits" || doc.topLabelMode === "length" || doc.topLabelMode === "none" ? doc.topLabelMode : scaleMode === "free" ? "length" : "bits", textOrientation = doc.textOrientation === "horizontal" || doc.textOrientation === "vertical" ? doc.textOrientation : "auto", hasCustomWidths = hasCustomBitfieldWidths(doc), totalWidth = Math.max(760, options?.width ?? 960), padX = 28, plotW = totalWidth - padX * 2, layout = computeBitfieldLayout(doc), lanesCount = Math.max(1, doc.lanes), bitW = plotW / Math.max(1, layout.bitsPerLane), topOffset = options?.topOffset ?? 16, minX = 10, maxX = totalWidth - 10, lanes = [], currentY = topOffset;
   for (let laneIdx = 0; laneIdx < lanesCount; laneIdx += 1) {
     let laneCells = layout.cells.filter((c) => c.laneIndex === laneIdx), hasVariable = laneCells.some((c) => !!c.field.variable), topPad = topLabelMode === "none" ? 10 : topLabelMode === "length" && hasVariable ? 24 : 20, boxY = currentY + topPad, hasLaneCustomWidth = laneCells.some(
       (c) => typeof c.field.widthWeight == "number" && Number.isFinite(c.field.widthWeight) && c.field.widthWeight > 0
@@ -959,19 +1035,28 @@ function buildBitfieldRenderPlan(doc, options) {
       if (isBinarySpread)
         labelMode = "binary", labelFontSize = Math.min(13, Math.max(9.5, bitW * 0.62));
       else if (rawName) {
-        let innerW = Math.max(6, w - 8), fitSize = [13, 12, 11, 10.5].find(
-          (sz) => estimateTextWidth(rawName, sz) <= innerW
-        );
-        if (fitSize !== void 0)
-          labelMode = "horizontal", labelFontSize = fitSize;
-        else {
+        let innerW = Math.max(6, w - 6);
+        if (textOrientation === "horizontal")
+          labelMode = "horizontal", labelFontSize = [13, 12, 11, 10, 9, 8.5].find((sz) => estimateTextWidth(rawName, sz) <= innerW) ?? 8.5;
+        else if (textOrientation === "vertical") {
           labelMode = "vertical";
           let vertSize = w < 20 || estimateTextWidth(rawName, 11.5) > 96 ? 10.5 : 11.5;
           labelFontSize = vertSize, hasVertical = !0, maxVertReqH = Math.max(maxVertReqH, Math.ceil(estimateTextWidth(rawName, vertSize) + 16));
+        } else {
+          let fitSize = [13, 12, 11, 10, 9.5].find(
+            (sz) => estimateTextWidth(rawName, sz) <= Math.max(6, w - 8)
+          );
+          if (fitSize !== void 0)
+            labelMode = "horizontal", labelFontSize = fitSize;
+          else {
+            labelMode = "vertical";
+            let vertSize = w < 20 || estimateTextWidth(rawName, 11.5) > 96 ? 10.5 : 11.5;
+            labelFontSize = vertSize, hasVertical = !0, maxVertReqH = Math.max(maxVertReqH, Math.ceil(estimateTextWidth(rawName, vertSize) + 16));
+          }
         }
       }
       let attrText = doc.showAttrRow ? [cell.field.attr?.trim(), cell.field.reset?.trim() ? `rst=${cell.field.reset.trim()}` : ""].filter(Boolean).join(" \xB7 ") : "", noteLines = (cell.field.note ?? "").split(`
-`).map((l) => l.trim()).filter(Boolean);
+`).map((l) => l.trim()).filter(Boolean), topLabel = topLabelMode === "length" ? formatBitfieldLengthShort(cell.field) : "", topLabelFontSize = topLabel && topLabelMode === "length" ? [11, 10, 9.5].find((sz) => estimateTextWidth(topLabel, sz) <= Math.max(8, w - 6)) ?? 9.5 : 11, topBitLabels = topLabelMode === "bits" ? buildTopBitLabels(cell, x, w, cx) : [];
       return {
         cell,
         x,
@@ -980,10 +1065,17 @@ function buildBitfieldRenderPlan(doc, options) {
         rawName,
         labelMode,
         labelFontSize,
-        topLabel: topLabelMode === "length" ? formatBitfieldLengthShort(cell.field) : "",
+        topLabel,
+        topLabelFontSize,
+        topBitLabels,
         variable: !!cell.field.variable,
         showBitTicks: scaleMode === "proportional" && !hasLaneCustomWidth && !cell.field.variable,
         textColor: cell.field.textColor ?? doc.fieldTextColor,
+        textBold: cell.field.textBold ?? doc.fieldTextBold ?? !1,
+        textItalic: cell.field.textItalic ?? doc.fieldTextItalic ?? !1,
+        attrColor: cell.field.attrColor ?? doc.attrTextColor,
+        attrBold: cell.field.attrBold ?? doc.attrTextBold ?? !1,
+        attrItalic: cell.field.attrItalic ?? doc.attrTextItalic ?? !1,
         attrText,
         noteLines
       };
@@ -1062,6 +1154,9 @@ function buildBitfieldRenderPlan(doc, options) {
         color: cell.field.color,
         reserved: !!cell.field.reserved,
         attr: cell.field.attr?.trim() || "\u2014",
+        attrColor: cell.field.attrColor ?? doc.attrTextColor,
+        attrBold: cell.field.attrBold ?? doc.attrTextBold ?? !1,
+        attrItalic: cell.field.attrItalic ?? doc.attrTextItalic ?? !1,
         reset: cell.field.reset?.trim() || "\u2014",
         descLines,
         y: rowY,
@@ -1084,6 +1179,7 @@ function buildBitfieldRenderPlan(doc, options) {
     annotationMode,
     scaleMode,
     topLabelMode,
+    textOrientation,
     hasCustomWidths,
     totalWidth,
     padX,
@@ -1155,18 +1251,18 @@ function buildBitfieldExportSvg(doc, options) {
   }
   for (let lane of plan.lanes) {
     for (let c of lane.cells) {
-      let { cell, x, w, cx, boxY, boxH, rawName, labelMode, labelFontSize, topLabel, variable, showBitTicks, textColor } = c, fill = cell.field.reserved ? "url(#bf-rsvd-hatch)" : getBitfieldFill(cell.field.color, options.theme);
+      let { cell, x, w, cx, boxY, boxH, rawName, labelMode, labelFontSize, topLabel, topLabelFontSize, topBitLabels, variable, showBitTicks, textColor, textBold, textItalic } = c, fill = cell.field.reserved ? "url(#bf-rsvd-hatch)" : getBitfieldFill(cell.field.color, options.theme);
       if (plan.topLabelMode === "bits")
-        if (cell.field.bits === 1)
-          parts.push(`<text x="${fmt(cx)}" y="${fmt(boxY - 6)}" text-anchor="middle" class="bf-bit">${cell.msb}</text>`);
-        else {
-          let inset = Math.min(w / 2, Math.min(plan.bitW / 2, 12));
-          parts.push(`<text x="${fmt(x + inset)}" y="${fmt(boxY - 6)}" text-anchor="middle" class="bf-bit">${cell.msb}</text>`), parts.push(`<text x="${fmt(x + w - inset)}" y="${fmt(boxY - 6)}" text-anchor="middle" class="bf-bit">${cell.lsb}</text>`);
+        for (let lbl of topBitLabels) {
+          let szAttr = lbl.fontSize !== 11 ? ` style="font-size:${fmt(lbl.fontSize)}px"` : "";
+          parts.push(
+            `<text x="${fmt(lbl.x)}" y="${fmt(boxY - 6)}" text-anchor="${lbl.textAnchor}" class="bf-bit"${szAttr}>${escapeXml(lbl.text)}</text>`
+          );
         }
       else if (plan.topLabelMode === "length" && topLabel) {
-        let labelY = variable ? boxY - 12 : boxY - 7;
+        let labelY = variable ? boxY - 12 : boxY - 7, szAttr = topLabelFontSize !== 11 ? ` style="font-size:${fmt(topLabelFontSize)}px"` : "";
         parts.push(
-          `<text x="${fmt(cx)}" y="${fmt(labelY)}" text-anchor="middle" class="${variable ? "bf-short-var" : "bf-short"}">${escapeXml(topLabel)}</text>`
+          `<text x="${fmt(cx)}" y="${fmt(labelY)}" text-anchor="middle" class="${variable ? "bf-short-var" : "bf-short"}"${szAttr}>${escapeXml(topLabel)}</text>`
         );
       }
       if (variable) {
@@ -1194,7 +1290,7 @@ function buildBitfieldExportSvg(doc, options) {
         }
       let colorFillAttr = textColor ? ` fill="${textColor}"` : "", buildStyle = (defaultSize) => {
         let decls = [];
-        return labelFontSize !== defaultSize && decls.push(`font-size:${fmt(labelFontSize)}px`), textColor && decls.push(`fill:${textColor}`), decls.length ? ` style="${decls.join(";")}"` : "";
+        return labelFontSize !== defaultSize && decls.push(`font-size:${fmt(labelFontSize)}px`), textColor && decls.push(`fill:${textColor}`), textBold && decls.push("font-weight:700"), textItalic && decls.push("font-style:italic"), decls.length ? ` style="${decls.join(";")}"` : "";
       };
       if (labelMode === "binary") {
         let attrs = `${colorFillAttr}${buildStyle(13)}`;
@@ -1225,9 +1321,14 @@ function buildBitfieldExportSvg(doc, options) {
         `<polyline points="${fmt(co.anchorX)},${fmt(co.boxBottom)} ${fmt(co.anchorX)},${fmt(co.elbowY)} ${fmt(co.elbowEndX)},${fmt(co.elbowY)}" fill="none" stroke="${pal.leader}" stroke-width="1" stroke-linejoin="round" />`
       ));
       let lineY = co.topY + 11;
-      co.attrText && (parts.push(
-        `<text x="${fmt(co.textX)}" y="${fmt(lineY)}" text-anchor="${co.textAnchor}" class="bf-attr">${escapeXml(co.attrText)}</text>`
-      ), lineY += 15);
+      if (co.attrText) {
+        let aDecls = [];
+        co.attrColor && aDecls.push(`fill:${co.attrColor}`), co.attrBold && aDecls.push("font-weight:700"), co.attrItalic && aDecls.push("font-style:italic");
+        let aFill = co.attrColor ? ` fill="${co.attrColor}"` : "", aStyle = aDecls.length ? ` style="${aDecls.join(";")}"` : "";
+        parts.push(
+          `<text x="${fmt(co.textX)}" y="${fmt(lineY)}" text-anchor="${co.textAnchor}" class="bf-attr"${aFill}${aStyle}>${escapeXml(co.attrText)}</text>`
+        ), lineY += 15;
+      }
       for (let line of co.noteLines)
         parts.push(
           `<text x="${fmt(co.textX)}" y="${fmt(lineY)}" text-anchor="${co.textAnchor}" class="bf-note">${escapeXml(line)}</text>`
@@ -1240,15 +1341,21 @@ function buildBitfieldExportSvg(doc, options) {
     let hdrCy = t.y + t.headerHeight / 2;
     parts.push(`<text x="${fmt(cols.bitsX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">${t.firstColHeader}</text>`), parts.push(`<text x="${fmt(cols.fieldSwatchX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">Field</text>`), cols.showAttrCols && (parts.push(`<text x="${fmt(cols.accessX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">Access</text>`), parts.push(`<text x="${fmt(cols.resetX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">Reset</text>`)), parts.push(`<text x="${fmt(cols.descX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">Description</text>`), t.rows.forEach((row, rIdx) => {
       let swatchFill = row.reserved ? "url(#bf-rsvd-hatch)" : getBitfieldFill(row.color, options.theme), firstLineCy = row.height <= 30 ? row.y + row.height / 2 : row.y + 14, dividerColor = rIdx === t.rows.length - 1 ? pal.tblBorder : pal.tblDivider;
-      parts.push(`<text x="${fmt(cols.bitsX)}" y="${fmt(firstLineCy)}" dominant-baseline="central" class="bf-tbl-bits">${escapeXml(row.rangeText)}</text>`), parts.push(
+      if (parts.push(`<text x="${fmt(cols.bitsX)}" y="${fmt(firstLineCy)}" dominant-baseline="central" class="bf-tbl-bits">${escapeXml(row.rangeText)}</text>`), parts.push(
         `<rect x="${fmt(cols.fieldSwatchX)}" y="${fmt(firstLineCy - 5)}" width="10" height="10" rx="2" fill="${swatchFill}" stroke="${pal.tblSwatchBorder}" stroke-width="0.8" />`
       ), parts.push(
         `<text x="${fmt(cols.fieldNameX)}" y="${fmt(firstLineCy)}" dominant-baseline="central" class="bf-tbl-name"${row.reserved ? ` fill="${pal.muted}"` : ""}>${escapeXml(row.name)}</text>`
-      ), cols.showAttrCols && (parts.push(
-        `<text x="${fmt(cols.accessX)}" y="${fmt(firstLineCy)}" dominant-baseline="central" class="${row.reserved ? "bf-tbl-attr-rsvd" : "bf-tbl-attr"}">${escapeXml(row.attr)}</text>`
-      ), parts.push(
-        `<text x="${fmt(cols.resetX)}" y="${fmt(firstLineCy)}" dominant-baseline="central" class="bf-tbl-reset">${escapeXml(row.reset)}</text>`
-      )), row.descLines.forEach((line, lIdx) => {
+      ), cols.showAttrCols) {
+        let aDecls = [];
+        row.attrColor && aDecls.push(`fill:${row.attrColor}`), row.attrBold && aDecls.push("font-weight:700"), row.attrItalic && aDecls.push("font-style:italic");
+        let aFill = row.attrColor ? ` fill="${row.attrColor}"` : "", aStyle = aDecls.length ? ` style="${aDecls.join(";")}"` : "", attrCls = row.reserved && !row.attrColor ? "bf-tbl-attr-rsvd" : "bf-tbl-attr";
+        parts.push(
+          `<text x="${fmt(cols.accessX)}" y="${fmt(firstLineCy)}" dominant-baseline="central" class="${attrCls}"${aFill}${aStyle}>${escapeXml(row.attr)}</text>`
+        ), parts.push(
+          `<text x="${fmt(cols.resetX)}" y="${fmt(firstLineCy)}" dominant-baseline="central" class="bf-tbl-reset">${escapeXml(row.reset)}</text>`
+        );
+      }
+      row.descLines.forEach((line, lIdx) => {
         let ly = row.descLines.length === 1 && row.height <= 30 ? row.y + row.height / 2 : row.y + 14 + lIdx * 16;
         parts.push(
           `<text x="${fmt(cols.descX)}" y="${fmt(ly)}" dominant-baseline="central" class="bf-tbl-desc">${escapeXml(line)}</text>`
@@ -1918,8 +2025,10 @@ function buildExportSvg(doc, options) {
     rowIndexMap.set(signal.id, index);
     let rowTop = headerHeight + index * ROW_HEIGHT, rowMidY = rowTop + 28;
     parts.push(`<line x1="12" y1="${rowTop + ROW_HEIGHT}" x2="${totalWidth - RIGHT_PAD}" y2="${rowTop + ROW_HEIGHT}" stroke="${palette.rowSep}" stroke-width="1" />`);
-    let nameFill = signal.nameColor ?? doc.signalNameColor, nameFillAttr = nameFill ? ` fill="${nameFill}" style="fill:${nameFill}"` : "";
-    if (parts.push(`<text x="${plotLeft - 14}" y="${rowMidY}" text-anchor="end" dominant-baseline="central" class="wb-name"${nameFillAttr}>${escapeXml3(signal.name)}</text>`), parts.push('<g clip-path="url(#wb-plot-clip)">'), signal.kind === "clock") {
+    let nameFill = signal.nameColor ?? doc.signalNameColor, nameBold = signal.nameBold ?? doc.signalNameBold ?? !1, nameItalic = signal.nameItalic ?? doc.signalNameItalic ?? !1, nameDecls = [];
+    nameFill && nameDecls.push(`fill:${nameFill}`), nameBold && nameDecls.push("font-weight:700"), nameItalic && nameDecls.push("font-style:italic");
+    let nameFillAttr = nameFill ? ` fill="${nameFill}"` : "", nameStyleAttr = nameDecls.length ? ` style="${nameDecls.join(";")}"` : "";
+    if (parts.push(`<text x="${plotLeft - 14}" y="${rowMidY}" text-anchor="end" dominant-baseline="central" class="wb-name"${nameFillAttr}${nameStyleAttr}>${escapeXml3(signal.name)}</text>`), parts.push('<g clip-path="url(#wb-plot-clip)">'), signal.kind === "clock") {
       let edges = buildClockEdges(signal, doc.duration, viewStart, viewEnd), d = buildClockWavePath(edges, doc.duration, rowTop, toX, viewStart, viewEnd);
       if (parts.push(`<path d="${d}" fill="none" stroke="${palette.clock}" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />`), signal.clockArrows)
         for (let edge of edges) {
@@ -2032,7 +2141,7 @@ function normalizeSignals(value, duration) {
     let id = typeof candidate.id == "string" && candidate.id.trim() ? candidate.id : `sig-${Date.now()}-${index}`;
     for (; seenIds.has(id); ) id = `${id}-${index}`;
     seenIds.add(id);
-    let color = kind === "clock" ? CLOCK_COLOR : normalizeHexColor(candidate.color) ?? (kind === "bit" ? BIT_DEFAULT_COLOR : DATA_CELL_COLORS[index % DATA_CELL_COLORS.length].value), nameColor = normalizeExactHexColor(candidate.nameColor), signal = {
+    let color = kind === "clock" ? CLOCK_COLOR : normalizeHexColor(candidate.color) ?? (kind === "bit" ? BIT_DEFAULT_COLOR : DATA_CELL_COLORS[index % DATA_CELL_COLORS.length].value), nameColor = normalizeExactHexColor(candidate.nameColor), nameBold = typeof candidate.nameBold == "boolean" ? candidate.nameBold : void 0, nameItalic = typeof candidate.nameItalic == "boolean" ? candidate.nameItalic : void 0, signal = {
       id,
       name: candidate.name,
       kind,
@@ -2041,6 +2150,8 @@ function normalizeSignals(value, duration) {
       delay,
       color,
       ...nameColor ? { nameColor } : {},
+      ...nameBold !== void 0 ? { nameBold } : {},
+      ...nameItalic !== void 0 ? { nameItalic } : {},
       hidden: candidate.hidden === !0 ? !0 : void 0,
       locked: candidate.locked === !0 ? !0 : void 0
     };
@@ -2067,7 +2178,7 @@ function normalizeDocument(value) {
   if (duration === null) return null;
   let snap = typeof candidate.snap == "number" && Number.isFinite(candidate.snap) && candidate.snap > 0 ? Math.min(duration, Math.max(1e-4, candidate.snap)) : Math.min(duration, 0.5), signals = normalizeSignals(candidate.signals, duration);
   if (!signals.length) return null;
-  let cursorState = normalizeCursorState(candidate, duration), annotations = normalizeAnnotations(candidate.annotations, signals, duration), gaps = normalizeGaps(candidate.gaps, duration), title = typeof candidate.title == "string" && candidate.title.trim() ? candidate.title.trim() : typeof candidate.name == "string" && candidate.name.trim() ? candidate.name.trim() : "Timing Diagram", signalNameColor = normalizeExactHexColor(candidate.signalNameColor);
+  let cursorState = normalizeCursorState(candidate, duration), annotations = normalizeAnnotations(candidate.annotations, signals, duration), gaps = normalizeGaps(candidate.gaps, duration), title = typeof candidate.title == "string" && candidate.title.trim() ? candidate.title.trim() : typeof candidate.name == "string" && candidate.name.trim() ? candidate.name.trim() : "Timing Diagram", signalNameColor = normalizeExactHexColor(candidate.signalNameColor), signalNameBold = candidate.signalNameBold === !0 ? !0 : void 0, signalNameItalic = candidate.signalNameItalic === !0 ? !0 : void 0;
   return {
     title,
     signals,
@@ -2078,7 +2189,9 @@ function normalizeDocument(value) {
     cursorPair: cursorState.cursorPair,
     annotations,
     gaps,
-    ...signalNameColor ? { signalNameColor } : {}
+    ...signalNameColor ? { signalNameColor } : {},
+    ...signalNameBold ? { signalNameBold } : {},
+    ...signalNameItalic ? { signalNameItalic } : {}
   };
 }
 
@@ -2112,7 +2225,18 @@ function resolveOptionalColor(input) {
   if (named) return named;
 }
 function buildSignalFromSpec(spec, index, duration) {
-  let id = typeof spec.id == "string" && spec.id.trim() ? spec.id.trim() : `sig-${spec.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || index}-${index}`, kind = spec.kind === "clock" || spec.kind === "bit" || spec.kind === "data" ? spec.kind : "data", period = typeof spec.period == "number" && Number.isFinite(spec.period) && spec.period > 0 ? spec.period : 4, rawHigh = typeof spec.high == "number" && Number.isFinite(spec.high) && spec.high > 0 ? spec.high : period / 2, high = kind === "clock" ? clampClockHigh(rawHigh, period) : rawHigh, delay = typeof spec.delay == "number" && Number.isFinite(spec.delay) && spec.delay >= 0 ? spec.delay : 0, defaultColor = kind === "clock" ? CLOCK_COLOR : kind === "bit" ? BIT_DEFAULT_COLOR : DATA_CELL_COLORS[index % DATA_CELL_COLORS.length].value, color = kind === "clock" ? CLOCK_COLOR : resolveColor(spec.color, defaultColor), nameColor = resolveOptionalColor(spec.nameColor), signal = { id, name: spec.name, kind, period, high, delay, color, ...nameColor ? { nameColor } : {} };
+  let id = typeof spec.id == "string" && spec.id.trim() ? spec.id.trim() : `sig-${spec.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || index}-${index}`, kind = spec.kind === "clock" || spec.kind === "bit" || spec.kind === "data" ? spec.kind : "data", period = typeof spec.period == "number" && Number.isFinite(spec.period) && spec.period > 0 ? spec.period : 4, rawHigh = typeof spec.high == "number" && Number.isFinite(spec.high) && spec.high > 0 ? spec.high : period / 2, high = kind === "clock" ? clampClockHigh(rawHigh, period) : rawHigh, delay = typeof spec.delay == "number" && Number.isFinite(spec.delay) && spec.delay >= 0 ? spec.delay : 0, defaultColor = kind === "clock" ? CLOCK_COLOR : kind === "bit" ? BIT_DEFAULT_COLOR : DATA_CELL_COLORS[index % DATA_CELL_COLORS.length].value, color = kind === "clock" ? CLOCK_COLOR : resolveColor(spec.color, defaultColor), nameColor = resolveOptionalColor(spec.nameColor), nameBold = typeof spec.nameBold == "boolean" ? spec.nameBold : void 0, nameItalic = typeof spec.nameItalic == "boolean" ? spec.nameItalic : void 0, signal = {
+    id,
+    name: spec.name,
+    kind,
+    period,
+    high,
+    delay,
+    color,
+    ...nameColor ? { nameColor } : {},
+    ...nameBold !== void 0 ? { nameBold } : {},
+    ...nameItalic !== void 0 ? { nameItalic } : {}
+  };
   if (kind === "clock")
     return signal.clockArrows = normalizeClockArrows(spec.clockArrows), signal.clockLevels = normalizeClockLevels(spec.clockLevels), signal;
   if (kind === "bit")
@@ -2171,7 +2295,7 @@ async function handleCreateTimingDiagram(args) {
   let rawSignals = args.signals;
   if (!Array.isArray(rawSignals) || rawSignals.length === 0)
     throw new Error("`signals` must be a non-empty array of clock, bit, or data signal specs.");
-  let duration = typeof args.duration == "number" && Number.isFinite(args.duration) && args.duration > 0 ? args.duration : 32, snap = typeof args.snap == "number" && Number.isFinite(args.snap) && args.snap > 0 ? Math.min(duration, args.snap) : Math.min(duration, 0.5), unit = normalizeUnit(args.unit), title = typeof args.title == "string" && args.title.trim() ? args.title.trim() : "Timing Diagram", signalNameColor = resolveOptionalColor(args.signalNameColor), signals = rawSignals.map(
+  let duration = typeof args.duration == "number" && Number.isFinite(args.duration) && args.duration > 0 ? args.duration : 32, snap = typeof args.snap == "number" && Number.isFinite(args.snap) && args.snap > 0 ? Math.min(duration, args.snap) : Math.min(duration, 0.5), unit = normalizeUnit(args.unit), title = typeof args.title == "string" && args.title.trim() ? args.title.trim() : "Timing Diagram", signalNameColor = resolveOptionalColor(args.signalNameColor), signalNameBold = args.signalNameBold === !0 ? !0 : void 0, signalNameItalic = args.signalNameItalic === !0 ? !0 : void 0, signals = rawSignals.map(
     (spec, idx) => buildSignalFromSpec(spec, idx, duration)
   ), cursorState = normalizeCursorState(
     Array.isArray(args.cursors) ? { cursors: args.cursors } : { cursors: [] },
@@ -2189,7 +2313,9 @@ async function handleCreateTimingDiagram(args) {
     ...cursorState,
     annotations,
     gaps,
-    ...signalNameColor ? { signalNameColor } : {}
+    ...signalNameColor ? { signalNameColor } : {},
+    ...signalNameBold !== void 0 ? { signalNameBold } : {},
+    ...signalNameItalic !== void 0 ? { signalNameItalic } : {}
   });
   if (!doc) throw new Error("Failed to normalize timing diagram document.");
   let writtenFiles = {}, serialized = {
@@ -2226,7 +2352,7 @@ async function handleEditTimingDiagram(args) {
     throw new Error("`inputJsonPath` is required.");
   let absIn = resolve(args.inputJsonPath), parsed = JSON.parse(await readFile(absIn, "utf8")), base = normalizeDocument(parsed);
   if (!base) throw new Error(`File "${absIn}" is not a valid WaveBench timing diagram JSON.`);
-  let duration = typeof args.duration == "number" && Number.isFinite(args.duration) && args.duration > 0 ? args.duration : base.duration, snap = typeof args.snap == "number" && Number.isFinite(args.snap) && args.snap > 0 ? Math.min(duration, args.snap) : Math.min(duration, base.snap), unit = args.unit !== void 0 ? normalizeUnit(args.unit) : base.unit, title = typeof args.title == "string" && args.title.trim() ? args.title.trim() : base.title, signalNameColor = args.signalNameColor === "" ? void 0 : args.signalNameColor !== void 0 ? resolveOptionalColor(args.signalNameColor) ?? base.signalNameColor : base.signalNameColor, signals = [...base.signals];
+  let duration = typeof args.duration == "number" && Number.isFinite(args.duration) && args.duration > 0 ? args.duration : base.duration, snap = typeof args.snap == "number" && Number.isFinite(args.snap) && args.snap > 0 ? Math.min(duration, args.snap) : Math.min(duration, base.snap), unit = args.unit !== void 0 ? normalizeUnit(args.unit) : base.unit, title = typeof args.title == "string" && args.title.trim() ? args.title.trim() : base.title, signalNameColor = args.signalNameColor === "" ? void 0 : args.signalNameColor !== void 0 ? resolveOptionalColor(args.signalNameColor) ?? base.signalNameColor : base.signalNameColor, signalNameBold = typeof args.signalNameBold == "boolean" ? args.signalNameBold ? !0 : void 0 : base.signalNameBold, signalNameItalic = typeof args.signalNameItalic == "boolean" ? args.signalNameItalic ? !0 : void 0 : base.signalNameItalic, signals = [...base.signals];
   if (Array.isArray(args.removeSignals) && args.removeSignals.length > 0) {
     let removeSet = new Set(args.removeSignals.map((x) => String(x).toLowerCase()));
     signals = signals.filter(
@@ -2250,7 +2376,7 @@ async function handleEditTimingDiagram(args) {
         let nc = op.nameColor === "" ? void 0 : resolveOptionalColor(op.nameColor);
         nextSignal = { ...nextSignal, nameColor: nc }, handled = !0;
       }
-      if (signal.kind === "bit" && (op.bitEdgeStyle === "slanted" || op.bitEdgeStyle === "vertical"))
+      if (typeof op.nameBold == "boolean" && (nextSignal = { ...nextSignal, nameBold: op.nameBold }, handled = !0), typeof op.nameItalic == "boolean" && (nextSignal = { ...nextSignal, nameItalic: op.nameItalic }, handled = !0), signal.kind === "bit" && (op.bitEdgeStyle === "slanted" || op.bitEdgeStyle === "vertical"))
         nextSignal = { ...nextSignal, bitEdgeStyle: op.bitEdgeStyle }, handled = !0;
       else if (signal.kind === "clock" && op.action !== void 0) {
         if (!["left", "right", "split", "low", "high", "restore", "reset"].includes(op.action))
@@ -2284,7 +2410,9 @@ async function handleEditTimingDiagram(args) {
     ...cursorState,
     annotations,
     gaps,
-    ...signalNameColor ? { signalNameColor } : {}
+    ...signalNameColor ? { signalNameColor } : {},
+    ...signalNameBold !== void 0 ? { signalNameBold } : {},
+    ...signalNameItalic !== void 0 ? { signalNameItalic } : {}
   });
   if (!updated) throw new Error("Failed to normalize updated timing diagram.");
   let outJsonPath = typeof args.outputJsonPath == "string" && args.outputJsonPath.trim() ? args.outputJsonPath : absIn, serialized = {
@@ -2318,7 +2446,7 @@ async function handleCreateBitfieldDiagram(args) {
   if (!Array.isArray(rawFields) || rawFields.length === 0)
     throw new Error("`fields` must be a non-empty array of bitfield definitions.");
   let totalBits = typeof args.totalBits == "number" && Number.isInteger(args.totalBits) && args.totalBits >= 4 && args.totalBits <= 128 ? args.totalBits : 32, lanes = typeof args.lanes == "number" && Number.isInteger(args.lanes) && args.lanes >= 1 && args.lanes <= 4 ? args.lanes : totalBits >= 64 ? 2 : 1, fields = rawFields.map((f, idx) => {
-    let textColor = resolveOptionalColor(f.textColor), lengthLabel = typeof f.lengthLabel == "string" && f.lengthLabel.trim() ? f.lengthLabel.trim() : void 0, widthWeight = typeof f.widthWeight == "number" && Number.isFinite(f.widthWeight) && f.widthWeight > 0 ? f.widthWeight : void 0;
+    let textColor = resolveOptionalColor(f.textColor), attrColor = resolveOptionalColor(f.attrColor), lengthLabel = typeof f.lengthLabel == "string" && f.lengthLabel.trim() ? f.lengthLabel.trim() : void 0, widthWeight = typeof f.widthWeight == "number" && Number.isFinite(f.widthWeight) && f.widthWeight > 0 ? f.widthWeight : void 0;
     return {
       id: typeof f.id == "string" && f.id.trim() ? f.id.trim() : `bf-${idx + 1}`,
       bits: typeof f.bits == "number" && Number.isInteger(f.bits) && f.bits >= 1 ? f.bits : 1,
@@ -2331,9 +2459,14 @@ async function handleCreateBitfieldDiagram(args) {
       ...lengthLabel !== void 0 ? { lengthLabel } : {},
       ...f.variable === !0 ? { variable: !0 } : {},
       ...widthWeight !== void 0 ? { widthWeight } : {},
-      ...textColor ? { textColor } : {}
+      ...textColor ? { textColor } : {},
+      ...typeof f.textBold == "boolean" ? { textBold: f.textBold } : {},
+      ...typeof f.textItalic == "boolean" ? { textItalic: f.textItalic } : {},
+      ...attrColor ? { attrColor } : {},
+      ...typeof f.attrBold == "boolean" ? { attrBold: f.attrBold } : {},
+      ...typeof f.attrItalic == "boolean" ? { attrItalic: f.attrItalic } : {}
     };
-  }), fieldTextColor = resolveOptionalColor(args.fieldTextColor), scaleMode = args.scaleMode === "free" ? "free" : "proportional", topLabelMode = args.topLabelMode === "bits" || args.topLabelMode === "length" || args.topLabelMode === "none" ? args.topLabelMode : scaleMode === "free" ? "length" : "bits", doc = normalizeBitfieldDocument({
+  }), fieldTextColor = resolveOptionalColor(args.fieldTextColor), attrTextColor = resolveOptionalColor(args.attrTextColor), scaleMode = args.scaleMode === "free" ? "free" : "proportional", topLabelMode = args.topLabelMode === "bits" || args.topLabelMode === "length" || args.topLabelMode === "none" ? args.topLabelMode : scaleMode === "free" ? "length" : "bits", textOrientation = args.textOrientation === "horizontal" || args.textOrientation === "vertical" ? args.textOrientation : "auto", doc = normalizeBitfieldDocument({
     title: typeof args.title == "string" && args.title.trim() ? args.title.trim() : "Register Bitfield",
     totalBits,
     lanes,
@@ -2342,7 +2475,13 @@ async function handleCreateBitfieldDiagram(args) {
     annotationMode: args.annotationMode === "table" ? "table" : "callout",
     scaleMode,
     topLabelMode,
+    textOrientation,
     ...fieldTextColor ? { fieldTextColor } : {},
+    ...args.fieldTextBold === !0 ? { fieldTextBold: !0 } : {},
+    ...args.fieldTextItalic === !0 ? { fieldTextItalic: !0 } : {},
+    ...attrTextColor ? { attrTextColor } : {},
+    ...args.attrTextBold === !0 ? { attrTextBold: !0 } : {},
+    ...args.attrTextItalic === !0 ? { attrTextItalic: !0 } : {},
     fields
   });
   if (!doc) throw new Error("Failed to normalize bitfield document.");
@@ -2513,6 +2652,8 @@ var SERVER_VERSION = await loadServerVersion(), TOOLS = [
         snap: { type: "number", description: "Grid snap step (default 0.5)." },
         unit: { type: "string", enum: ["ps", "ns", "us", "ms", "UI", "cyc"], description: "Time unit (default ns)." },
         signalNameColor: { type: "string", description: "Optional global font color for the left signal-name column (named color or #rrggbb)." },
+        signalNameBold: { type: "boolean", description: "Bold left signal-name column globally." },
+        signalNameItalic: { type: "boolean", description: "Italicize left signal-name column globally." },
         signals: {
           type: "array",
           description: "Ordered list of waveform rows.",
@@ -2528,6 +2669,8 @@ var SERVER_VERSION = await loadServerVersion(), TOOLS = [
               delay: { type: "number", description: "Initial phase delay." },
               color: { type: "string", description: "Color name (blue/green/red/purple/yellow/white) or #rrggbb hex." },
               nameColor: { type: "string", description: "Optional per-signal font color override for the left signal name (named color or #rrggbb)." },
+              nameBold: { type: "boolean", description: "Optional per-signal bold override for the signal name." },
+              nameItalic: { type: "boolean", description: "Optional per-signal italic override for the signal name." },
               clockArrows: { type: "object", description: 'Map of edge key (r0, f0, r1...) to "up" or "down".' },
               clockLevels: { type: "object", additionalProperties: { enum: [0, 1] }, description: "Optional half-cycle overrides. r0:0 suppresses high pulse 0; f1:1 bridges low pulse 1." },
               bitEdgeStyle: { type: "string", enum: ["vertical", "slanted"], description: "BIT edge style. New signals default to vertical." },
@@ -2628,13 +2771,17 @@ var SERVER_VERSION = await loadServerVersion(), TOOLS = [
         snap: { type: "number" },
         unit: { type: "string", enum: ["ps", "ns", "us", "ms", "UI", "cyc"] },
         signalNameColor: { type: "string", description: 'Set global signal-name column font color (named color or #rrggbb, or "" to reset to theme default).' },
+        signalNameBold: { type: "boolean", description: "Set or clear global bold for the signal-name column." },
+        signalNameItalic: { type: "boolean", description: "Set or clear global italic for the signal-name column." },
         addSignals: { type: "array", items: { type: "object" } },
         signalEdits: {
           type: "array",
-          description: 'Apply in sequence. Supports nameColor (per-signal font color, "" to inherit global). BIT: bitEdgeStyle. CLK: left/right merge same-level neighbors around at, split there, hold low/high or restore original slots intersecting [at,until), or reset whole clock.',
+          description: "Apply in sequence. Supports nameColor/nameBold/nameItalic (per-signal font style). BIT: bitEdgeStyle. CLK: left/right merge same-level neighbors around at, split there, hold low/high or restore original slots intersecting [at,until), or reset whole clock.",
           items: { type: "object", required: ["signal"], properties: {
             signal: { type: "string", description: "Signal name or ID." },
             nameColor: { type: "string", description: 'Per-signal name font color (named color or #rrggbb, or "" to inherit global).' },
+            nameBold: { type: "boolean", description: "Per-signal bold override." },
+            nameItalic: { type: "boolean", description: "Per-signal italic override." },
             bitEdgeStyle: { enum: ["vertical", "slanted"] },
             action: { enum: ["left", "right", "split", "low", "high", "restore", "reset"] },
             at: { type: "number" },
@@ -2664,7 +2811,13 @@ var SERVER_VERSION = await loadServerVersion(), TOOLS = [
         annotationMode: { type: "string", enum: ["callout", "table"], description: 'Bitfield layout mode: "callout" (default, smart vertical labels + anti-overlap staggered leaders) or "table" (clean boxes + Datasheet field table below).' },
         scaleMode: { type: "string", enum: ["proportional", "free"], description: '"proportional" (strict bit widths, default) or "free" (readability-weighted packet/frame widths).' },
         topLabelMode: { type: "string", enum: ["bits", "length", "none"], description: 'Top label style: "bits" (pure bit indices), "length" (minimal short length tags like 1b/1B/N B), or "none" (blank top).' },
+        textOrientation: { type: "string", enum: ["auto", "horizontal", "vertical"], description: 'Box label orientation: "auto" (default), "horizontal" (all horizontal), or "vertical" (all -90 deg).' },
         fieldTextColor: { type: "string", description: "Optional global default font color for box labels (named color or #rrggbb)." },
+        fieldTextBold: { type: "boolean", description: "Bold box labels globally." },
+        fieldTextItalic: { type: "boolean", description: "Italicize box labels globally." },
+        attrTextColor: { type: "string", description: "Optional global default font color for RO/RW access attributes (named color or #rrggbb)." },
+        attrTextBold: { type: "boolean", description: "Bold RO/RW access attributes globally." },
+        attrTextItalic: { type: "boolean", description: "Italicize RO/RW access attributes globally." },
         fields: {
           type: "array",
           description: "Ordered list of bitfields from MSB to LSB (when msbLeft=true).",
@@ -2682,7 +2835,12 @@ var SERVER_VERSION = await loadServerVersion(), TOOLS = [
               lengthLabel: { type: "string", description: 'Optional short custom length label (e.g. "1b", "7b", "N B").' },
               variable: { type: "boolean", description: "Draw double S-wave variable-length break ticks (//) on top & bottom borders." },
               widthWeight: { type: "number", description: "Optional positive visual width weight (does not alter bit counts)." },
-              textColor: { type: "string", description: "Optional per-field font color override for the box label (named color or #rrggbb)." }
+              textColor: { type: "string", description: "Optional per-field font color override for the box label (named color or #rrggbb)." },
+              textBold: { type: "boolean", description: "Optional per-field bold override for box label." },
+              textItalic: { type: "boolean", description: "Optional per-field italic override for box label." },
+              attrColor: { type: "string", description: "Optional per-field color override for RO/RW access attribute." },
+              attrBold: { type: "boolean", description: "Optional per-field bold override for RO/RW access attribute." },
+              attrItalic: { type: "boolean", description: "Optional per-field italic override for RO/RW access attribute." }
             }
           }
         },

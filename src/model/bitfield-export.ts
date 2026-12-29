@@ -113,24 +113,24 @@ export function buildBitfieldExportSvg(doc: BitfieldDocument, options: BitfieldE
 
   for (const lane of plan.lanes) {
     for (const c of lane.cells) {
-      const { cell, x, w, cx, boxY, boxH, rawName, labelMode, labelFontSize, topLabel, variable, showBitTicks, textColor } = c;
+      const { cell, x, w, cx, boxY, boxH, rawName, labelMode, labelFontSize, topLabel, topLabelFontSize, topBitLabels, variable, showBitTicks, textColor, textBold, textItalic } = c;
       const fill = cell.field.reserved
         ? 'url(#bf-rsvd-hatch)'
         : getBitfieldFill(cell.field.color, options.theme);
 
-      // Minimal top label (bits / short length / none — zero brackets!)
+      // Minimal top label (bits / short length / none — zero brackets, collision-free!)
       if (plan.topLabelMode === 'bits') {
-        if (cell.field.bits === 1) {
-          parts.push(`<text x="${fmt(cx)}" y="${fmt(boxY - 6)}" text-anchor="middle" class="bf-bit">${cell.msb}</text>`);
-        } else {
-          const inset = Math.min(w / 2, Math.min(plan.bitW / 2, 12));
-          parts.push(`<text x="${fmt(x + inset)}" y="${fmt(boxY - 6)}" text-anchor="middle" class="bf-bit">${cell.msb}</text>`);
-          parts.push(`<text x="${fmt(x + w - inset)}" y="${fmt(boxY - 6)}" text-anchor="middle" class="bf-bit">${cell.lsb}</text>`);
+        for (const lbl of topBitLabels) {
+          const szAttr = lbl.fontSize !== 11 ? ` style="font-size:${fmt(lbl.fontSize)}px"` : '';
+          parts.push(
+            `<text x="${fmt(lbl.x)}" y="${fmt(boxY - 6)}" text-anchor="${lbl.textAnchor}" class="bf-bit"${szAttr}>${escapeXml(lbl.text)}</text>`,
+          );
         }
       } else if (plan.topLabelMode === 'length' && topLabel) {
         const labelY = variable ? boxY - 12 : boxY - 7;
+        const szAttr = topLabelFontSize !== 11 ? ` style="font-size:${fmt(topLabelFontSize)}px"` : '';
         parts.push(
-          `<text x="${fmt(cx)}" y="${fmt(labelY)}" text-anchor="middle" class="${variable ? 'bf-short-var' : 'bf-short'}">${escapeXml(topLabel)}</text>`,
+          `<text x="${fmt(cx)}" y="${fmt(labelY)}" text-anchor="middle" class="${variable ? 'bf-short-var' : 'bf-short'}"${szAttr}>${escapeXml(topLabel)}</text>`,
         );
       }
 
@@ -176,6 +176,8 @@ export function buildBitfieldExportSvg(doc: BitfieldDocument, options: BitfieldE
         const decls: string[] = [];
         if (labelFontSize !== defaultSize) decls.push(`font-size:${fmt(labelFontSize)}px`);
         if (textColor) decls.push(`fill:${textColor}`);
+        if (textBold) decls.push('font-weight:700');
+        if (textItalic) decls.push('font-style:italic');
         return decls.length ? ` style="${decls.join(';')}"` : '';
       };
 
@@ -228,8 +230,14 @@ export function buildBitfieldExportSvg(doc: BitfieldDocument, options: BitfieldE
 
       let lineY = co.topY + 11;
       if (co.attrText) {
+        const aDecls: string[] = [];
+        if (co.attrColor) aDecls.push(`fill:${co.attrColor}`);
+        if (co.attrBold) aDecls.push('font-weight:700');
+        if (co.attrItalic) aDecls.push('font-style:italic');
+        const aFill = co.attrColor ? ` fill="${co.attrColor}"` : '';
+        const aStyle = aDecls.length ? ` style="${aDecls.join(';')}"` : '';
         parts.push(
-          `<text x="${fmt(co.textX)}" y="${fmt(lineY)}" text-anchor="${co.textAnchor}" class="bf-attr">${escapeXml(co.attrText)}</text>`,
+          `<text x="${fmt(co.textX)}" y="${fmt(lineY)}" text-anchor="${co.textAnchor}" class="bf-attr"${aFill}${aStyle}>${escapeXml(co.attrText)}</text>`,
         );
         lineY += 15;
       }
@@ -275,8 +283,15 @@ export function buildBitfieldExportSvg(doc: BitfieldDocument, options: BitfieldE
         `<text x="${fmt(cols.fieldNameX)}" y="${fmt(firstLineCy)}" dominant-baseline="central" class="bf-tbl-name"${row.reserved ? ` fill="${pal.muted}"` : ''}>${escapeXml(row.name)}</text>`,
       );
       if (cols.showAttrCols) {
+        const aDecls: string[] = [];
+        if (row.attrColor) aDecls.push(`fill:${row.attrColor}`);
+        if (row.attrBold) aDecls.push('font-weight:700');
+        if (row.attrItalic) aDecls.push('font-style:italic');
+        const aFill = row.attrColor ? ` fill="${row.attrColor}"` : '';
+        const aStyle = aDecls.length ? ` style="${aDecls.join(';')}"` : '';
+        const attrCls = row.reserved && !row.attrColor ? 'bf-tbl-attr-rsvd' : 'bf-tbl-attr';
         parts.push(
-          `<text x="${fmt(cols.accessX)}" y="${fmt(firstLineCy)}" dominant-baseline="central" class="${row.reserved ? 'bf-tbl-attr-rsvd' : 'bf-tbl-attr'}">${escapeXml(row.attr)}</text>`,
+          `<text x="${fmt(cols.accessX)}" y="${fmt(firstLineCy)}" dominant-baseline="central" class="${attrCls}"${aFill}${aStyle}>${escapeXml(row.attr)}</text>`,
         );
         parts.push(
           `<text x="${fmt(cols.resetX)}" y="${fmt(firstLineCy)}" dominant-baseline="central" class="bf-tbl-reset">${escapeXml(row.reset)}</text>`,
