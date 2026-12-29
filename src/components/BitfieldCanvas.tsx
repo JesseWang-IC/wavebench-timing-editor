@@ -1,10 +1,9 @@
-import { useRef, type WheelEvent as ReactWheelEvent } from 'react';
+import { useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react';
 import {
   getBitfieldFill,
-  type BitfieldAnnotationMode,
   type BitfieldDocument,
 } from '../model/bitfield.ts';
-import { buildBitfieldRenderPlan } from '../model/bitfield-layout.ts';
+import { buildBitfieldRenderPlan, type BitfieldDividerPlan, type BitfieldLaneRenderPlan } from '../model/bitfield-layout.ts';
 import type { ThemeMode } from '../model/types.ts';
 import { PlusIcon } from './Icons.tsx';
 
@@ -17,11 +16,18 @@ type Props = {
   onSelectField: (id: string) => void;
   onAddField: (reserved?: boolean) => void;
   onUpdateTitle: (title: string) => void;
-  onUpdateAnnotationMode: (mode: BitfieldAnnotationMode) => void;
+  onUpdateDoc: (patch: Partial<BitfieldDocument>, live?: boolean) => void;
+  onResizeLaneWidths: (weightsById: Record<string, number>, live: boolean) => void;
+  onResetWidths: () => void;
   onArtboardZoomChange: (zoom: number) => void;
 };
 
 const VIEWBOX_WIDTH = 960;
+const MIN_CELL_W = 22;
+
+function fmt(n: number): string {
+  return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, '');
+}
 
 export default function BitfieldCanvas({
   doc,
@@ -32,18 +38,78 @@ export default function BitfieldCanvas({
   onSelectField,
   onAddField,
   onUpdateTitle,
-  onUpdateAnnotationMode,
+  onUpdateDoc,
+  onResizeLaneWidths,
+  onResetWidths,
   onArtboardZoomChange,
 }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [draggingDividerKey, setDraggingDividerKey] = useState<string | null>(null);
+
   const plan = buildBitfieldRenderPlan(doc, { width: VIEWBOX_WIDTH, topOffset: 16 });
-  const mode = plan.annotationMode;
+  const { annotationMode, scaleMode, topLabelMode, hasCustomWidths } = plan;
 
   const handleWheel = (event: ReactWheelEvent<HTMLDivElement>) => {
     if (!event.ctrlKey && !event.metaKey) return;
     event.preventDefault();
     const step = event.deltaY < 0 ? 0.15 : -0.15;
     onArtboardZoomChange(Number(Math.min(2.5, Math.max(0.6, artboardZoom + step)).toFixed(2)));
+  };
+
+  const handleDividerPointerDown = (
+    event: ReactPointerEvent<SVGGElement>,
+    lane: BitfieldLaneRenderPlan,
+    divider: BitfieldDividerPlan,
+  ) => {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    event.preventDefault();
+
+    const svgEl = svgRef.current;
+    if (!svgEl) return;
+    const rect = svgEl.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const scaleX = VIEWBOX_WIDTH / rect.width;
+    const startClientX = event.clientX;
+    const startLeftW = divider.leftW;
+    const startRightW = divider.rightW;
+    const pairSum = startLeftW + startRightW;
+
+    const baseWeights: Record<string, number> = {};
+    for (const c of lane.cells) {
+      baseWeights[c.cell.field.id] = Number(c.w.toFixed(4));
+    }
+
+    const divKey = `${divider.leftFieldId}:${divider.rightFieldId}`;
+    setDraggingDividerKey(divKey);
+    let pushedUndo = false;
+
+    const handleMove = (moveEvent: PointerEvent) => {
+      const dx = (moveEvent.clientX - startClientX) * scaleX;
+      const minW = Math.min(MIN_CELL_W, pairSum / 2);
+      const nextLeftW = Math.max(minW, Math.min(pairSum - minW, startLeftW + dx));
+      const nextRightW = pairSum - nextLeftW;
+      const weights = {
+        ...baseWeights,
+        [divider.leftFieldId]: Number(nextLeftW.toFixed(4)),
+        [divider.rightFieldId]: Number(nextRightW.toFixed(4)),
+      };
+      // First move pushes one Undo entry; subsequent moves replace present smoothly
+      onResizeLaneWidths(weights, pushedUndo);
+      pushedUndo = true;
+    };
+
+    const handleUp = () => {
+      setDraggingDividerKey(null);
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+      window.removeEventListener('pointercancel', handleUp);
+    };
+
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleUp);
+    window.addEventListener('pointercancel', handleUp);
   };
 
   return (
@@ -59,7 +125,7 @@ export default function BitfieldCanvas({
           maxWidth: artboardZoom === 1 ? '1080px' : 'none',
         }}
       >
-        <div className="wb-artboard-header">
+        <div className="wb-artboard-header wb-bf-header">
           <input
             className="wb-artboard-title-input"
             aria-label="位域图名称"
@@ -71,36 +137,88 @@ export default function BitfieldCanvas({
               if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur();
             }}
           />
-          <span className="wb-artboard-meta">
+          <div className="wb-artboard-meta wb-bf-header-controls">
+            {hasCustomWidths && (
+              <button
+                type="button"
+                className="wb-bf-reset-btn"
+                title="清除手动拖拽的宽度比例，一键恢复默认"
+                onClick={onResetWidths}
+              >
+                ↺ 恢复比例
+              </button>
+            )}
+
+            <span className="wb-bf-mode-pill" role="group" aria-label="比例模式">
+              <button
+                type="button"
+                className={`wb-bf-mode-btn ${scaleMode === 'proportional' ? 'is-active' : ''}`}
+                title="按真实 bit 数等比对齐"
+                onClick={() => onUpdateDoc({ scaleMode: 'proportional' })}
+              >
+                等比对齐
+              </button>
+              <button
+                type="button"
+                className={`wb-bf-mode-btn ${scaleMode === 'free' ? 'is-active' : ''}`}
+                title="自由帧段（非等比可读宽度，适合变长协议帧）"
+                onClick={() => onUpdateDoc({ scaleMode: 'free', topLabelMode: doc.topLabelMode ?? 'length' })}
+              >
+                自由帧段
+              </button>
+            </span>
+
+            <span className="wb-bf-mode-pill" role="group" aria-label="顶部标尺">
+              <button
+                type="button"
+                className={`wb-bf-mode-btn ${topLabelMode === 'bits' ? 'is-active' : ''}`}
+                title="顶部显示纯数字 bit 位号"
+                onClick={() => onUpdateDoc({ topLabelMode: 'bits' })}
+              >
+                数字
+              </button>
+              <button
+                type="button"
+                className={`wb-bf-mode-btn ${topLabelMode === 'length' ? 'is-active' : ''}`}
+                title="顶部显示极简长度短标（如 1b / 1B / N B）"
+                onClick={() => onUpdateDoc({ topLabelMode: 'length' })}
+              >
+                短标
+              </button>
+              <button
+                type="button"
+                className={`wb-bf-mode-btn ${topLabelMode === 'none' ? 'is-active' : ''}`}
+                title="隐藏顶部标尺"
+                onClick={() => onUpdateDoc({ topLabelMode: 'none' })}
+              >
+                隐藏
+              </button>
+            </span>
+
             <span className="wb-bf-mode-pill" role="group" aria-label="位域标注模式">
               <button
                 type="button"
-                className={`wb-bf-mode-btn ${mode === 'callout' ? 'is-active' : ''}`}
+                className={`wb-bf-mode-btn ${annotationMode === 'callout' ? 'is-active' : ''}`}
                 title="纯图自动防重叠（智能竖排 + 阶梯折线）"
-                onClick={() => onUpdateAnnotationMode('callout')}
+                onClick={() => onUpdateDoc({ annotationMode: 'callout' })}
               >
                 阶梯折线
               </button>
               <button
                 type="button"
-                className={`wb-bf-mode-btn ${mode === 'table' ? 'is-active' : ''}`}
+                className={`wb-bf-mode-btn ${annotationMode === 'table' ? 'is-active' : ''}`}
                 title="芯片手册模式（精简位域框 + 下方规范说明表）"
-                onClick={() => onUpdateAnnotationMode('table')}
+                onClick={() => onUpdateDoc({ annotationMode: 'table' })}
               >
                 说明表
               </button>
             </span>
-            <span>
-              {plan.usedBits}/{doc.totalBits} bits
-              {plan.overflow ? '（超出位宽）' : ''}
-              {' · '}
-              {doc.fields.length} 字段 · 缩放 {Math.round(artboardZoom * 100)}%
-            </span>
-          </span>
+          </div>
         </div>
 
         <svg
-          className="wb-canvas-svg tool-select"
+          ref={svgRef}
+          className={`wb-canvas-svg tool-select ${draggingDividerKey ? 'is-resizing-col' : ''}`}
           viewBox={`0 0 ${VIEWBOX_WIDTH} ${plan.totalHeight}`}
           role="img"
           aria-label="WaveBench 寄存器位域图画布"
@@ -117,14 +235,18 @@ export default function BitfieldCanvas({
           {plan.lanes.map((lane) => (
             <g key={`lane-${lane.laneIndex}`}>
               {lane.cells.map((c) => {
-                const { cell, x, w, cx, boxY, boxH, rawName, labelMode, labelFontSize } = c;
+                const { cell, x, w, cx, boxY, boxH, rawName, labelMode, labelFontSize, topLabel, variable, showBitTicks, textColor } = c;
                 const isSelected = cell.field.id === selectedFieldId;
                 const fill = cell.field.reserved
                   ? 'url(#bf-live-rsvd)'
                   : getBitfieldFill(cell.field.color, theme);
                 const clipId = `bf-live-clip-${cell.index}`;
-                const inset = Math.min(plan.bitW / 2, 12);
+                const inset = Math.min(w / 2, Math.min(plan.bitW / 2, 12));
                 const cy = boxY + boxH / 2;
+                const gapHalf = Math.min(6, w * 0.12);
+                const gx1 = cx - gapHalf;
+                const gx2 = cx + gapHalf;
+                const by2 = boxY + boxH;
 
                 return (
                   <g
@@ -132,40 +254,79 @@ export default function BitfieldCanvas({
                     className={`wb-bf-cell ${isSelected ? 'is-selected' : ''}`}
                     onClick={() => onSelectField(cell.field.id)}
                   >
-                    {cell.field.bits === 1 ? (
-                      <text x={cx} y={boxY - 6} textAnchor="middle" className="wb-tick-text">
-                        {cell.msb}
-                      </text>
-                    ) : (
-                      <>
-                        <text x={x + inset} y={boxY - 6} textAnchor="middle" className="wb-tick-text">
+                    {topLabelMode === 'bits' && (
+                      cell.field.bits === 1 ? (
+                        <text x={cx} y={boxY - 6} textAnchor="middle" className="wb-tick-text">
                           {cell.msb}
                         </text>
-                        <text x={x + w - inset} y={boxY - 6} textAnchor="middle" className="wb-tick-text">
-                          {cell.lsb}
-                        </text>
-                      </>
+                      ) : (
+                        <>
+                          <text x={x + inset} y={boxY - 6} textAnchor="middle" className="wb-tick-text">
+                            {cell.msb}
+                          </text>
+                          <text x={x + w - inset} y={boxY - 6} textAnchor="middle" className="wb-tick-text">
+                            {cell.lsb}
+                          </text>
+                        </>
+                      )
                     )}
 
-                    <rect
-                      x={x}
-                      y={boxY}
-                      width={w}
-                      height={boxH}
-                      fill={fill}
-                      stroke={isSelected ? 'var(--accent)' : 'var(--wave-bus)'}
-                      strokeWidth={isSelected ? 2 : 1.15}
-                    />
+                    {topLabelMode === 'length' && topLabel && (
+                      <text
+                        x={cx}
+                        y={variable ? boxY - 12 : boxY - 7}
+                        textAnchor="middle"
+                        className={variable ? 'wb-bf-short-var' : 'wb-tick-text'}
+                      >
+                        {topLabel}
+                      </text>
+                    )}
 
-                    {Array.from({ length: Math.max(0, cell.field.bits - 1) }, (_, bIdx) => {
-                      const tx = x + (bIdx + 1) * plan.bitW;
-                      return (
-                        <g key={`tk-${bIdx}`} pointerEvents="none">
-                          <line x1={tx} y1={boxY} x2={tx} y2={boxY + 4} stroke="var(--wave-bus)" strokeWidth="0.7" strokeOpacity="0.45" />
-                          <line x1={tx} y1={boxY + boxH - 4} x2={tx} y2={boxY + boxH} stroke="var(--wave-bus)" strokeWidth="0.7" strokeOpacity="0.45" />
-                        </g>
-                      );
-                    })}
+                    {variable ? (
+                      <>
+                        <rect x={x} y={boxY} width={w} height={boxH} fill={fill} stroke="none" />
+                        <path
+                          d={`M ${fmt(x)} ${fmt(boxY)} H ${fmt(gx1)} M ${fmt(gx2)} ${fmt(boxY)} H ${fmt(x + w)} V ${fmt(by2)} H ${fmt(gx2)} M ${fmt(gx1)} ${fmt(by2)} H ${fmt(x)} Z`}
+                          fill="none"
+                          stroke={isSelected ? 'var(--accent)' : 'var(--wave-bus)'}
+                          strokeWidth={isSelected ? 2 : 1.15}
+                        />
+                        {[boxY, by2].map((edgeY, eIdx) =>
+                          [gx1 + 1, gx2 + 1].map((bx, bIdx) => (
+                            <path
+                              key={`brk-${eIdx}-${bIdx}`}
+                              d={`M ${fmt(bx + 1)} ${fmt(edgeY - 5)} C ${fmt(bx - 3)} ${fmt(edgeY - 2)}, ${fmt(bx + 1)} ${fmt(edgeY + 2)}, ${fmt(bx - 3)} ${fmt(edgeY + 5)}`}
+                              fill="none"
+                              stroke={isSelected ? 'var(--accent)' : 'var(--wave-bus)'}
+                              strokeWidth={1.15}
+                              strokeLinecap="round"
+                              pointerEvents="none"
+                            />
+                          )),
+                        )}
+                      </>
+                    ) : (
+                      <rect
+                        x={x}
+                        y={boxY}
+                        width={w}
+                        height={boxH}
+                        fill={fill}
+                        stroke={isSelected ? 'var(--accent)' : 'var(--wave-bus)'}
+                        strokeWidth={isSelected ? 2 : 1.15}
+                      />
+                    )}
+
+                    {showBitTicks &&
+                      Array.from({ length: Math.max(0, cell.field.bits - 1) }, (_, bIdx) => {
+                        const tx = x + (bIdx + 1) * plan.bitW;
+                        return (
+                          <g key={`tk-${bIdx}`} pointerEvents="none">
+                            <line x1={tx} y1={boxY} x2={tx} y2={boxY + 4} stroke="var(--wave-bus)" strokeWidth="0.7" strokeOpacity="0.45" />
+                            <line x1={tx} y1={boxY + boxH - 4} x2={tx} y2={boxY + boxH} stroke="var(--wave-bus)" strokeWidth="0.7" strokeOpacity="0.45" />
+                          </g>
+                        );
+                      })}
 
                     {labelMode === 'binary' &&
                       [...rawName].map((ch, bIdx) => (
@@ -176,7 +337,10 @@ export default function BitfieldCanvas({
                           textAnchor="middle"
                           dominantBaseline="central"
                           className="wb-cell-label"
-                          style={labelFontSize !== 13 ? { fontSize: `${labelFontSize}px` } : undefined}
+                          style={{
+                            ...(labelFontSize !== 13 ? { fontSize: `${labelFontSize}px` } : {}),
+                            ...(textColor ? { fill: textColor } : {}),
+                          }}
                         >
                           {ch}
                         </text>
@@ -193,7 +357,10 @@ export default function BitfieldCanvas({
                           textAnchor="middle"
                           dominantBaseline="central"
                           className="wb-cell-label"
-                          style={labelFontSize !== 13 ? { fontSize: `${labelFontSize}px` } : undefined}
+                          style={{
+                            ...(labelFontSize !== 13 ? { fontSize: `${labelFontSize}px` } : {}),
+                            ...(textColor ? { fill: textColor } : {}),
+                          }}
                           clipPath={`url(#${clipId})`}
                         >
                           {rawName}
@@ -214,13 +381,57 @@ export default function BitfieldCanvas({
                             dominantBaseline="central"
                             transform={`rotate(-90 ${cx} ${cy})`}
                             className="wb-bf-name-vert"
-                            style={{ fontSize: `${labelFontSize}px` }}
+                            style={{
+                              fontSize: `${labelFontSize}px`,
+                              ...(textColor ? { fill: textColor } : {}),
+                            }}
                           >
                             {rawName}
                           </text>
                         </g>
                       </>
                     )}
+                  </g>
+                );
+              })}
+
+              {/* Interactive drag-to-resize dividers (HTML/live canvas only — never exported in SVG) */}
+              {lane.dividers.map((div) => {
+                const key = `${div.leftFieldId}:${div.rightFieldId}`;
+                const isDragging = draggingDividerKey === key;
+                return (
+                  <g
+                    key={`div-${key}`}
+                    className={`wb-bf-divider ${isDragging ? 'is-dragging' : ''}`}
+                    onPointerDown={(e) => handleDividerPointerDown(e, lane, div)}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      onResetWidths();
+                    }}
+                  >
+                    <title>拖动调整相邻字段宽度（不改变 bit 数值）· 双击恢复默认比例</title>
+                    <rect
+                      x={div.x - 6}
+                      y={div.boxY - 2}
+                      width={12}
+                      height={div.boxH + 4}
+                      fill="transparent"
+                    />
+                    <line
+                      x1={div.x}
+                      y1={div.boxY - 2}
+                      x2={div.x}
+                      y2={div.boxY + div.boxH + 2}
+                      className="wb-bf-divider-line"
+                    />
+                    <rect
+                      x={div.x - 3}
+                      y={div.boxY + div.boxH / 2 - 9}
+                      width={6}
+                      height={18}
+                      rx={3}
+                      className="wb-bf-divider-grip"
+                    />
                   </g>
                 );
               })}
@@ -287,7 +498,7 @@ export default function BitfieldCanvas({
                 <line x1={t.x} y1={t.y} x2={xEnd} y2={t.y} className="wb-bf-table-border" />
                 <line x1={t.x} y1={t.y + t.headerHeight} x2={xEnd} y2={t.y + t.headerHeight} className="wb-bf-table-border" />
 
-                <text x={cols.bitsX} y={hdrCy} dominantBaseline="central" className="wb-bf-table-hdr">Bits</text>
+                <text x={cols.bitsX} y={hdrCy} dominantBaseline="central" className="wb-bf-table-hdr">{t.firstColHeader}</text>
                 <text x={cols.fieldSwatchX} y={hdrCy} dominantBaseline="central" className="wb-bf-table-hdr">Field</text>
                 {cols.showAttrCols && (
                   <>

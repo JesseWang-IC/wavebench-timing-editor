@@ -1,9 +1,12 @@
 import {
   BITFIELD_COLORS,
   computeBitfieldLayout,
+  hasCustomBitfieldWidths,
+  resetBitfieldWidths,
   type BitfieldDocument,
   type BitfieldField,
 } from '../model/bitfield.ts';
+import { SIGNAL_NAME_COLORS } from '../model/defaults.ts';
 import { TrashIcon } from './Icons.tsx';
 import NumberField from './NumberField.tsx';
 
@@ -117,6 +120,58 @@ export default function BitfieldInspector({
           </label>
 
           <div className="wb-field">
+            <span>比例模式</span>
+            <div className="wb-field-row" role="group" aria-label="位域比例模式">
+              <button
+                type="button"
+                className={`wb-btn wb-btn-bordered ${(doc.scaleMode ?? 'proportional') === 'proportional' ? 'is-active' : ''}`}
+                onClick={() => onUpdateDoc({ scaleMode: 'proportional' })}
+              >
+                等比对齐
+              </button>
+              <button
+                type="button"
+                className={`wb-btn wb-btn-bordered ${doc.scaleMode === 'free' ? 'is-active' : ''}`}
+                onClick={() => onUpdateDoc({ scaleMode: 'free', topLabelMode: doc.topLabelMode ?? 'length' })}
+              >
+                自由帧段
+              </button>
+            </div>
+            <button
+              type="button"
+              className="wb-btn wb-btn-bordered"
+              disabled={!hasCustomBitfieldWidths(doc)}
+              title="清除手动拖拽的边界宽度，一键回到当前模式默认比例"
+              onClick={() => onUpdateDoc({ fields: resetBitfieldWidths(doc).fields })}
+            >
+              ↺ 恢复默认比例
+            </button>
+          </div>
+
+          <div className="wb-field">
+            <span>顶部标尺</span>
+            <div className="wb-btn-grid-3" role="group" aria-label="顶部标尺显示">
+              {([
+                ['bits', '数字'],
+                ['length', '短标'],
+                ['none', '隐藏'],
+              ] as const).map(([val, label]) => {
+                const active = (doc.topLabelMode ?? (doc.scaleMode === 'free' ? 'length' : 'bits')) === val;
+                return (
+                  <button
+                    key={val}
+                    type="button"
+                    className={`wb-btn wb-btn-bordered ${active ? 'is-active' : ''}`}
+                    onClick={() => onUpdateDoc({ topLabelMode: val })}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="wb-field">
             <span>标注展示样式</span>
             <div className="wb-field-row" role="group" aria-label="标注展示样式">
               <button
@@ -133,6 +188,38 @@ export default function BitfieldInspector({
               >
                 下方说明表
               </button>
+            </div>
+          </div>
+
+          <div className="wb-field">
+            <span>框内文字默认颜色</span>
+            <div className="wb-color-row">
+              <button
+                type="button"
+                className={`wb-btn wb-btn-bordered wb-color-reset-btn ${!doc.fieldTextColor ? 'is-active' : ''}`}
+                title="恢复主题默认文字颜色"
+                onClick={() => onUpdateDoc({ fieldTextColor: undefined })}
+              >
+                默认
+              </button>
+              {SIGNAL_NAME_COLORS.map((c) => (
+                <button
+                  key={c.value}
+                  type="button"
+                  className={`wb-color-dot ${doc.fieldTextColor === c.value ? 'is-active' : ''}`}
+                  style={{ backgroundColor: c.value }}
+                  title={c.name}
+                  onClick={() => onUpdateDoc({ fieldTextColor: c.value })}
+                />
+              ))}
+              <input
+                type="color"
+                className="wb-color-picker"
+                aria-label="自定义框内文字默认颜色"
+                title="自定义颜色"
+                value={doc.fieldTextColor ?? '#111111'}
+                onChange={(e) => onUpdateDoc({ fieldTextColor: e.target.value })}
+              />
             </div>
           </div>
         </section>
@@ -207,6 +294,25 @@ export default function BitfieldInspector({
               />
             </label>
 
+            <label className="wb-field">
+              <span>自定义长度短标（可选）</span>
+              <input
+                className="wb-input text-sans"
+                value={field.lengthLabel ?? ''}
+                placeholder="自动计算，如 1b / 1B / N B"
+                onChange={(e) => onUpdateField(field.id, { lengthLabel: e.target.value })}
+              />
+            </label>
+
+            <label className="wb-checkbox">
+              <input
+                type="checkbox"
+                checked={Boolean(field.variable)}
+                onChange={(e) => onUpdateField(field.id, { variable: e.target.checked })}
+              />
+              <span>变长断口（上下边绘制双波纹 //）</span>
+            </label>
+
             <label className="wb-checkbox">
               <input
                 type="checkbox"
@@ -215,6 +321,38 @@ export default function BitfieldInspector({
               />
               <span>设为保留位（斜线阴影 Reserved）</span>
             </label>
+
+            <div className="wb-field">
+              <span>框内文字颜色（单格覆盖）</span>
+              <div className="wb-color-row">
+                <button
+                  type="button"
+                  className={`wb-btn wb-btn-bordered wb-color-reset-btn ${!field.textColor ? 'is-active' : ''}`}
+                  title="跟随全局文字颜色"
+                  onClick={() => onUpdateField(field.id, { textColor: undefined })}
+                >
+                  跟随全局
+                </button>
+                {SIGNAL_NAME_COLORS.map((c) => (
+                  <button
+                    key={c.value}
+                    type="button"
+                    className={`wb-color-dot ${field.textColor === c.value ? 'is-active' : ''}`}
+                    style={{ backgroundColor: c.value }}
+                    title={c.name}
+                    onClick={() => onUpdateField(field.id, { textColor: c.value })}
+                  />
+                ))}
+                <input
+                  type="color"
+                  className="wb-color-picker"
+                  aria-label="自定义字段文字颜色"
+                  title="自定义颜色"
+                  value={field.textColor ?? doc.fieldTextColor ?? '#111111'}
+                  onChange={(e) => onUpdateField(field.id, { textColor: e.target.value })}
+                />
+              </div>
+            </div>
 
             <div className="wb-field">
               <span>柔色填充</span>

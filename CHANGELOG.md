@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.8.3 — 2026-12-29
+
+- **Free-Frame Mode & Variable-Length Break (`//`)**:
+  - Added **`scaleMode: 'proportional' | 'free'`** toggle (`等比对齐` / `自由帧段`) for packet and protocol frame diagrams with mixed `bit`/`Byte` widths or variable payloads.
+  - Added per-field **`variable`** double S-wave break marks (`//`) on top & bottom box borders, optional custom short length labels (`lengthLabel`, e.g., `1b`, `7b`, `1B`, `N B`), and a built-in **`SPI 变长突发帧（自由帧段）`** template.
+- **Minimal Top Labels & Direct Divider Drag-to-Resize**:
+  - Added clean bracket-free **`topLabelMode: 'bits' | 'length' | 'none'`** (`数字` / `短标` / `隐藏`).
+  - Drag any vertical divider between adjacent bitfield/frame boxes directly on canvas to resize their visual widths (`widthWeight`) without altering bit counts; double-click a divider or click **`↺ 恢复比例`** to reset cleanly to the default ratio.
+  - All interactive header pills, reset buttons, and drag handles live strictly in the editor UI and never appear in exported SVG/PNG.
+- **Customizable Bitfield / Frame Box Label Text Color**:
+  - Added global default box-label font color (`fieldTextColor`) and per-field override (`textColor`) with presets, custom color picker, and reset buttons (`默认` / `跟随全局`), preserving exact `#rrggbb` across canvas, JSON, SVG/PNG export, and MCP.
+
 ## v0.8.2 — 2026-12-29
 
 - **Register Bitfield Smart Layout & Anti-Overlap Callouts**:

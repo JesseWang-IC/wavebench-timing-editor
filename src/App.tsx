@@ -15,6 +15,7 @@ import {
   createRvvLoadBitfieldTemplate,
   mergeBitfieldWithNeighbor,
   normalizeBitfieldDocument,
+  resetBitfieldWidths,
   splitBitfieldField,
   type BitfieldDocument,
   type BitfieldField,
@@ -281,8 +282,9 @@ export default function App() {
   );
 
   const updateActiveBitfield = useCallback(
-    (updater: (doc: BitfieldDocument) => BitfieldDocument) => {
-      commitWs((prev) => ({
+    (updater: (doc: BitfieldDocument) => BitfieldDocument, live = false) => {
+      const fn = live ? liveWs : commitWs;
+      fn((prev) => ({
         ...prev,
         tabs: prev.tabs.map((tab) =>
           tab.id === prev.activeTabId && tab.kind === 'bitfield'
@@ -291,7 +293,7 @@ export default function App() {
         ),
       }));
     },
-    [commitWs],
+    [commitWs, liveWs],
   );
 
   const handleBeginDragHistory = useCallback(() => {
@@ -1168,7 +1170,22 @@ export default function App() {
                 onSelectField={setSelectedFieldId}
                 onAddField={handleAddBitfieldField}
                 onUpdateTitle={(title) => updateActiveBitfield((prev) => ({ ...prev, title }))}
-                onUpdateAnnotationMode={(annotationMode) => updateActiveBitfield((prev) => ({ ...prev, annotationMode }))}
+                onUpdateDoc={(patch, live) => updateActiveBitfield((prev) => ({ ...prev, ...patch }), live)}
+                onResizeLaneWidths={(weightsById, live) =>
+                  updateActiveBitfield(
+                    (prev) => ({
+                      ...prev,
+                      fields: prev.fields.map((f) =>
+                        weightsById[f.id] !== undefined ? { ...f, widthWeight: weightsById[f.id] } : f,
+                      ),
+                    }),
+                    live,
+                  )
+                }
+                onResetWidths={() => {
+                  updateActiveBitfield((prev) => resetBitfieldWidths(prev));
+                  notify('已恢复默认比例');
+                }}
                 onArtboardZoomChange={setArtboardZoom}
               />
             </div>

@@ -55,8 +55,11 @@ import {
   computeBitfieldLayout,
   createPllCsrBitfieldTemplate,
   createRvvLoadBitfieldTemplate,
+  createSpiBurstFrameTemplate,
+  hasCustomBitfieldWidths,
   mergeBitfieldWithNeighbor,
   normalizeBitfieldDocument,
+  resetBitfieldWidths,
   splitBitfieldField,
 } from '../src/model/bitfield.ts';
 import { buildBitfieldRenderPlan } from '../src/model/bitfield-layout.ts';
@@ -433,4 +436,71 @@ test('Signal-name column font color supports global default and per-signal overr
     includeGrid: true,
   });
   assert.match(defaultSvg, new RegExp(`class="wb-name">${defaultDoc.signals[0].name}<`));
+});
+
+test('Bitfield free-frame mode, minimal top labels, divider widthWeight resize, variable breaks, and field text colors', () => {
+  // 1. Free-frame SPI burst template with minimal short length tags + // break + table
+  const burst = normalizeBitfieldDocument(JSON.parse(JSON.stringify(createSpiBurstFrameTemplate())));
+  assert.ok(burst);
+  assert.equal(burst.scaleMode, 'free');
+  assert.equal(burst.topLabelMode, 'length');
+  assert.equal(burst.annotationMode, 'table');
+
+  const burstPlan = buildBitfieldRenderPlan(burst, { width: 960, topOffset: 38 });
+  assert.ok(burstPlan.table);
+  assert.equal(burstPlan.table.firstColHeader, 'Length');
+  assert.equal(burstPlan.table.rows[4].rangeText, 'N B');
+  assert.ok(burstPlan.lanes[0].cells[0].w > 50, '1-bit START should stay readable in free mode');
+  assert.equal(burstPlan.lanes[0].dividers.length, burst.fields.length - 1);
+
+  const burstSvg = buildBitfieldExportSvg(burst, { theme: 'light', includeTitle: true });
+  assert.match(burstSvg, />1b</);
+  assert.match(burstSvg, />N B</);
+  assert.match(burstSvg, />Length</);
+  assert.match(burstSvg, /C [0-9.]+ [0-9.]+/); // variable // S-wave curves
+  assert.doesNotMatch(burstSvg, /恢复比例|自由帧段|阶梯折线/); // zero UI chrome leaked into SVG
+
+  // 2. Hidden top labels emit zero top labels
+  const hiddenTopSvg = buildBitfieldExportSvg({ ...burst, topLabelMode: 'none' }, { theme: 'light', includeTitle: false });
+  assert.doesNotMatch(hiddenTopSvg, /class="bf-short"/);
+  assert.doesNotMatch(hiddenTopSvg, /class="bf-short-var"/);
+
+  // 3. Dragged widthWeight widens LOCK & BYPASS to horizontal while keeping pure numeric [23]/[22]
+  const pll = createPllCsrBitfieldTemplate();
+  const resized = normalizeBitfieldDocument({
+    ...pll,
+    fieldTextColor: '#111111',
+    fields: pll.fields.map((f) =>
+      f.id === 'bf-rsvd'
+        ? { ...f, widthWeight: 186 }
+        : f.id === 'bf-lock'
+          ? { ...f, widthWeight: 58, textColor: '#15803d' }
+          : f.id === 'bf-byp'
+            ? { ...f, widthWeight: 72, textColor: '#c92a2a' }
+            : f.id === 'bf-pdiv'
+              ? { ...f, widthWeight: 146 }
+              : f.id === 'bf-fbdiv'
+                ? { ...f, widthWeight: 256 }
+                : f.id === 'bf-rdiv'
+                  ? { ...f, widthWeight: 144 }
+                  : { ...f, widthWeight: 42 },
+    ),
+  });
+  assert.ok(resized);
+  assert.equal(hasCustomBitfieldWidths(resized), true);
+  assert.equal(resized.fieldTextColor, '#111111');
+  const resizedPlan = buildBitfieldRenderPlan(resized, { width: 960, topOffset: 38 });
+  assert.equal(resizedPlan.lanes[0].cells[1].labelMode, 'horizontal');
+  assert.equal(resizedPlan.lanes[0].cells[2].labelMode, 'horizontal');
+  assert.equal(resizedPlan.lanes[0].cells[1].cell.msb, 23);
+  assert.equal(resizedPlan.lanes[0].cells[2].cell.msb, 22);
+
+  const resizedSvg = buildBitfieldExportSvg(resized, { theme: 'light', includeTitle: true });
+  assert.match(resizedSvg, /fill="#111111".*>Reserved</);
+  assert.match(resizedSvg, /fill="#15803d".*>LOCK</);
+  assert.match(resizedSvg, /fill="#c92a2a".*>BYPASS</);
+
+  // Reset restores proportional defaults
+  const restored = resetBitfieldWidths(resized);
+  assert.equal(hasCustomBitfieldWidths(restored), false);
 });

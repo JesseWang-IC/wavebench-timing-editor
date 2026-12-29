@@ -1,8 +1,13 @@
 import {
   computeBitfieldLayout,
+  formatBitfieldLengthLong,
+  formatBitfieldLengthShort,
+  hasCustomBitfieldWidths,
   type BitfieldAnnotationMode,
   type BitfieldColorKey,
   type BitfieldDocument,
+  type BitfieldScaleMode,
+  type BitfieldTopLabelMode,
   type ComputedBitfieldCell,
 } from './bitfield.ts';
 
@@ -20,8 +25,22 @@ export type BitfieldCellRenderPlan = {
   rawName: string;
   labelMode: BitfieldLabelMode;
   labelFontSize: number;
+  topLabel: string;
+  variable: boolean;
+  showBitTicks: boolean;
+  textColor?: string;
   attrText: string;
   noteLines: string[];
+};
+
+export type BitfieldDividerPlan = {
+  leftFieldId: string;
+  rightFieldId: string;
+  x: number;
+  boxY: number;
+  boxH: number;
+  leftW: number;
+  rightW: number;
 };
 
 export type BitfieldCalloutPlan = {
@@ -63,6 +82,7 @@ export type BitfieldLaneRenderPlan = {
   boxH: number;
   height: number;
   cells: BitfieldCellRenderPlan[];
+  dividers: BitfieldDividerPlan[];
   callouts: BitfieldCalloutPlan[];
   stems: BitfieldStemPlan[];
 };
@@ -93,6 +113,7 @@ export type BitfieldTableRowPlan = {
 };
 
 export type BitfieldTablePlan = {
+  firstColHeader: 'Bits' | 'Length';
   x: number;
   y: number;
   width: number;
@@ -104,6 +125,9 @@ export type BitfieldTablePlan = {
 
 export type BitfieldRenderPlan = {
   annotationMode: BitfieldAnnotationMode;
+  scaleMode: BitfieldScaleMode;
+  topLabelMode: BitfieldTopLabelMode;
+  hasCustomWidths: boolean;
   totalWidth: number;
   padX: number;
   plotW: number;
@@ -182,7 +206,6 @@ function wrapLineToWidth(line: string, maxW: number, fontSize: number): string[]
       if (estimateTextWidth(word, fontSize) <= maxW) {
         current = word;
       } else {
-        // Hard-break an overly long token by character
         let chunk = '';
         for (const ch of word) {
           const next = chunk + ch;
@@ -200,7 +223,6 @@ function wrapLineToWidth(line: string, maxW: number, fontSize: number): string[]
     return out;
   }
 
-  // CJK / no-space string wrap by character
   let chunk = '';
   for (const ch of trimmed) {
     const next = chunk + ch;
@@ -332,7 +354,6 @@ function layoutLaneCallouts(
     return { callouts: [], stems: [], bottomY: boxBottom + 6 };
   }
 
-  // Pass 1: Detect pairwise natural collisions
   const collides = new Array<boolean>(items.length).fill(false);
   for (let i = 0; i < items.length; i += 1) {
     for (let j = i + 1; j < items.length; j += 1) {
@@ -370,7 +391,6 @@ function layoutLaneCallouts(
     }
   });
 
-  // Group colliding items into contiguous clusters
   const clusters: number[][] = [];
   for (const idx of collidingIndices) {
     const prevCluster = clusters[clusters.length - 1];
@@ -386,8 +406,6 @@ function layoutLaneCallouts(
     }
   }
 
-  // Order within each cluster: left half L->R, right half R->L so outer items stay higher
-  // and inner items fan cleanly downward with zero crossed stems.
   const queueEntries: Array<{ idx: number; side: 'left' | 'right' }> = [];
   for (const cluster of clusters) {
     const split = Math.ceil(cluster.length / 2);
@@ -436,7 +454,6 @@ function layoutLaneCallouts(
 
   const remainingSet = new Set<number>(queueEntries.map((e) => e.idx));
 
-  // Pass 2: Place colliding items onto conflict-free tiers
   for (const entry of queueEntries) {
     const item = items[entry.idx];
     const maxTier = queueEntries.length + 4;
@@ -465,7 +482,6 @@ function layoutLaneCallouts(
       if (placed) break;
     }
 
-    // Absolute safety fallback: push onto a brand new tier centered
     if (!placed) {
       const t = tiers.length;
       placed = { t, cand: makeCandidate(item, 'centered', minX, maxX) };
@@ -500,7 +516,6 @@ function layoutLaneCallouts(
     remainingSet.delete(entry.idx);
   }
 
-  // Compute cumulative Y coordinates per tier
   const tierTopY: number[] = [];
   let y = boxBottom + TIER_TOP_PAD;
   for (let t = 0; t < tiers.length; t += 1) {
@@ -511,7 +526,6 @@ function layoutLaneCallouts(
   }
   const bottomY = tiers.some((ti) => ti.height > 0) ? y - TIER_GAP + 6 : boxBottom + 6;
 
-  // Sort back to original cell order for deterministic SVG output
   drafts.sort((a, b) => a.item.cellIndex - b.item.cellIndex);
 
   const callouts: BitfieldCalloutPlan[] = [];
@@ -554,11 +568,26 @@ function layoutLaneCallouts(
   return { callouts, stems, bottomY };
 }
 
+function defaultFreeWeight(cell: ComputedBitfieldCell): number {
+  const rawName = cell.field.name.trim();
+  const base = Math.max(48, estimateTextWidth(rawName || 'Field', 13) + 28);
+  return base + Math.log2(Math.max(1, cell.field.bits)) * 10 + (cell.field.variable ? 76 : 0);
+}
+
 export function buildBitfieldRenderPlan(
   doc: BitfieldDocument,
   options?: { width?: number; topOffset?: number },
 ): BitfieldRenderPlan {
   const annotationMode: BitfieldAnnotationMode = doc.annotationMode === 'table' ? 'table' : 'callout';
+  const scaleMode: BitfieldScaleMode = doc.scaleMode === 'free' ? 'free' : 'proportional';
+  const topLabelMode: BitfieldTopLabelMode =
+    doc.topLabelMode === 'bits' || doc.topLabelMode === 'length' || doc.topLabelMode === 'none'
+      ? doc.topLabelMode
+      : scaleMode === 'free'
+        ? 'length'
+        : 'bits';
+  const hasCustomWidths = hasCustomBitfieldWidths(doc);
+
   const totalWidth = Math.max(760, options?.width ?? 960);
   const padX = 28;
   const plotW = totalWidth - padX * 2;
@@ -574,19 +603,74 @@ export function buildBitfieldRenderPlan(
 
   for (let laneIdx = 0; laneIdx < lanesCount; laneIdx += 1) {
     const laneCells = layout.cells.filter((c) => c.laneIndex === laneIdx);
-    const boxY = currentY + 20;
+    const hasVariable = laneCells.some((c) => Boolean(c.field.variable));
+    const topPad =
+      topLabelMode === 'none'
+        ? 10
+        : topLabelMode === 'length' && hasVariable
+          ? 24
+          : 20;
+    const boxY = currentY + topPad;
 
-    // First pass: decide each cell's label mode & required box height
+    const hasLaneCustomWidth = laneCells.some(
+      (c) => typeof c.field.widthWeight === 'number' && Number.isFinite(c.field.widthWeight) && c.field.widthWeight > 0,
+    );
+
+    // Compute per-cell X & W for this lane
+    const geometry: Array<{ x: number; w: number }> = [];
+    if (scaleMode === 'proportional' && !hasLaneCustomWidth) {
+      for (const cell of laneCells) {
+        geometry.push({
+          x: padX + cell.laneOffsetBits * bitW,
+          w: cell.field.bits * bitW,
+        });
+      }
+    } else if (scaleMode === 'proportional' && hasLaneCustomWidth) {
+      const laneUsedBits = laneCells.reduce((s, c) => s + c.field.bits, 0);
+      const laneOccupiedW =
+        laneUsedBits >= layout.bitsPerLane ? plotW : Math.min(plotW, laneUsedBits * bitW);
+      const weights = laneCells.map((c) =>
+        typeof c.field.widthWeight === 'number' && c.field.widthWeight > 0
+          ? c.field.widthWeight
+          : Math.max(1, c.field.bits),
+      );
+      const sumW = weights.reduce((s, v) => s + v, 0) || 1;
+      let cursorX = padX;
+      laneCells.forEach((_, idx) => {
+        const w = (weights[idx] / sumW) * laneOccupiedW;
+        geometry.push({ x: cursorX, w });
+        cursorX += w;
+      });
+    } else {
+      // Free-frame mode (readability-weighted by default, overridable via widthWeight)
+      const weights = laneCells.map((c) =>
+        typeof c.field.widthWeight === 'number' && c.field.widthWeight > 0
+          ? c.field.widthWeight
+          : defaultFreeWeight(c),
+      );
+      const sumW = weights.reduce((s, v) => s + v, 0) || 1;
+      let cursorX = padX;
+      laneCells.forEach((_, idx) => {
+        const w = (weights[idx] / sumW) * plotW;
+        geometry.push({ x: cursorX, w });
+        cursorX += w;
+      });
+    }
+
+    // Decide each cell's label mode & required box height
     let hasVertical = false;
     let maxVertReqH = MIN_VERT_BOX_H;
 
-    const prelim = laneCells.map((cell) => {
-      const x = padX + cell.laneOffsetBits * bitW;
-      const w = cell.field.bits * bitW;
+    const prelim = laneCells.map((cell, idx) => {
+      const { x, w } = geometry[idx];
       const cx = x + w / 2;
       const rawName = cell.field.name.trim();
       const isBinarySpread =
-        /^[01xXzZ]+$/.test(rawName) && rawName.length === cell.field.bits && cell.field.bits > 1;
+        scaleMode === 'proportional' &&
+        !hasLaneCustomWidth &&
+        /^[01xXzZ]+$/.test(rawName) &&
+        rawName.length === cell.field.bits &&
+        cell.field.bits > 1;
 
       let labelMode: BitfieldLabelMode = 'none';
       let labelFontSize = 13;
@@ -621,15 +705,49 @@ export function buildBitfieldRenderPlan(
         .map((l) => l.trim())
         .filter(Boolean);
 
-      return { cell, x, w, cx, rawName, labelMode, labelFontSize, attrText, noteLines };
+      return {
+        cell,
+        x,
+        w,
+        cx,
+        rawName,
+        labelMode,
+        labelFontSize,
+        topLabel: topLabelMode === 'length' ? formatBitfieldLengthShort(cell.field) : '',
+        variable: Boolean(cell.field.variable),
+        showBitTicks: scaleMode === 'proportional' && !hasLaneCustomWidth && !cell.field.variable,
+        textColor: cell.field.textColor ?? doc.fieldTextColor,
+        attrText,
+        noteLines,
+      };
     });
 
-    const boxH = hasVertical ? Math.min(MAX_BOX_H, Math.max(MIN_VERT_BOX_H, maxVertReqH)) : BASE_BOX_H;
+    const boxH = hasVertical
+      ? Math.min(MAX_BOX_H, Math.max(MIN_VERT_BOX_H, maxVertReqH))
+      : scaleMode === 'free'
+        ? 44
+        : BASE_BOX_H;
+
     const cellPlans: BitfieldCellRenderPlan[] = prelim.map((p) => ({
       ...p,
       boxY,
       boxH,
     }));
+
+    const dividers: BitfieldDividerPlan[] = [];
+    for (let i = 0; i < cellPlans.length - 1; i += 1) {
+      const left = cellPlans[i];
+      const right = cellPlans[i + 1];
+      dividers.push({
+        leftFieldId: left.cell.field.id,
+        rightFieldId: right.cell.field.id,
+        x: left.x + left.w,
+        boxY,
+        boxH,
+        leftW: left.w,
+        rightW: right.w,
+      });
+    }
 
     const boxBottom = boxY + boxH;
     if (annotationMode === 'callout') {
@@ -642,12 +760,13 @@ export function buildBitfieldRenderPlan(
         boxH,
         height: laneHeight,
         cells: cellPlans,
+        dividers,
         callouts,
         stems,
       });
       currentY += laneHeight;
     } else {
-      const laneHeight = 20 + boxH + 14;
+      const laneHeight = topPad + boxH + (hasVariable ? 18 : 14);
       lanes.push({
         laneIndex: laneIdx,
         topY: currentY,
@@ -655,6 +774,7 @@ export function buildBitfieldRenderPlan(
         boxH,
         height: laneHeight,
         cells: cellPlans,
+        dividers,
         callouts: [],
         stems: [],
       });
@@ -666,6 +786,8 @@ export function buildBitfieldRenderPlan(
   let totalHeight = currentY + 12;
 
   if (annotationMode === 'table') {
+    const firstColHeader: 'Bits' | 'Length' =
+      scaleMode === 'free' || topLabelMode === 'length' ? 'Length' : 'Bits';
     const showAttrCols =
       doc.showAttrRow ||
       doc.fields.some((f) => Boolean(f.attr?.trim()) || Boolean(f.reset?.trim()));
@@ -673,28 +795,33 @@ export function buildBitfieldRenderPlan(
       ? {
           showAttrCols: true,
           bitsX: padX + 14,
-          fieldSwatchX: padX + 102,
-          fieldNameX: padX + 119,
-          accessX: padX + 292,
-          resetX: padX + 392,
-          descX: padX + 502,
-          descMaxW: Math.max(160, plotW - 516),
+          fieldSwatchX: padX + 108,
+          fieldNameX: padX + 125,
+          accessX: padX + 308,
+          resetX: padX + 408,
+          descX: padX + 516,
+          descMaxW: Math.max(160, plotW - 530),
         }
       : {
           showAttrCols: false,
           bitsX: padX + 14,
-          fieldSwatchX: padX + 108,
-          fieldNameX: padX + 125,
-          accessX: padX + 125,
-          resetX: padX + 125,
-          descX: padX + 320,
-          descMaxW: Math.max(200, plotW - 334),
+          fieldSwatchX: padX + 114,
+          fieldNameX: padX + 131,
+          accessX: padX + 131,
+          resetX: padX + 131,
+          descX: padX + 328,
+          descMaxW: Math.max(200, plotW - 342),
         };
 
     const tableTop = currentY + 10;
     let rowY = tableTop + TABLE_HEADER_H;
     const rows: BitfieldTableRowPlan[] = layout.cells.map((cell) => {
-      const rangeText = cell.msb === cell.lsb ? `[${cell.msb}]` : `[${cell.msb}:${cell.lsb}]`;
+      const rangeText =
+        firstColHeader === 'Length'
+          ? formatBitfieldLengthLong(cell.field)
+          : cell.msb === cell.lsb
+            ? `[${cell.msb}]`
+            : `[${cell.msb}:${cell.lsb}]`;
       const name = cell.field.name.trim() || (cell.field.reserved ? 'Reserved' : '—');
       const descLines = wrapNoteForTable(cell.field.note, columns.descMaxW, 11.5);
       const height = Math.max(28, 12 + descLines.length * TABLE_LINE_H);
@@ -717,6 +844,7 @@ export function buildBitfieldRenderPlan(
 
     const tableTotalH = TABLE_HEADER_H + rows.reduce((s, r) => s + r.height, 0);
     table = {
+      firstColHeader,
       x: padX,
       y: tableTop,
       width: plotW,
@@ -730,6 +858,9 @@ export function buildBitfieldRenderPlan(
 
   return {
     annotationMode,
+    scaleMode,
+    topLabelMode,
+    hasCustomWidths,
     totalWidth,
     padX,
     plotW,

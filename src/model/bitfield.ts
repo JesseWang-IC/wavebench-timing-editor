@@ -10,6 +10,10 @@ export const BITFIELD_COLORS = [
 
 export type BitfieldColorKey = (typeof BITFIELD_COLORS)[number]['value'];
 
+export type BitfieldAnnotationMode = 'callout' | 'table';
+export type BitfieldScaleMode = 'proportional' | 'free';
+export type BitfieldTopLabelMode = 'bits' | 'length' | 'none';
+
 export type BitfieldField = {
   id: string;
   bits: number;
@@ -19,9 +23,15 @@ export type BitfieldField = {
   note?: string;
   color: BitfieldColorKey;
   reserved?: boolean;
+  /** Positive visual width weight set by divider drag or MCP (does not alter bit counts). */
+  widthWeight?: number;
+  /** Optional concise custom length label for top/table display (e.g. "1b", "N B", "46~1500 B"). */
+  lengthLabel?: string;
+  /** Draws double S-wave variable-length break ticks (//) on top & bottom box borders. */
+  variable?: boolean;
+  /** Exact #rrggbb per-field override for box label text color. */
+  textColor?: string;
 };
-
-export type BitfieldAnnotationMode = 'callout' | 'table';
 
 export type BitfieldDocument = {
   title: string;
@@ -30,6 +40,10 @@ export type BitfieldDocument = {
   msbLeft: boolean;
   showAttrRow: boolean;
   annotationMode?: BitfieldAnnotationMode;
+  scaleMode?: BitfieldScaleMode;
+  topLabelMode?: BitfieldTopLabelMode;
+  /** Exact #rrggbb global default font color for box labels. */
+  fieldTextColor?: string;
   fields: BitfieldField[];
 };
 
@@ -43,6 +57,14 @@ export type ComputedBitfieldCell = {
   laneBits: number;
 };
 
+const VALID_HEX = /^#[0-9a-f]{6}$/i;
+
+export function normalizeExactHex(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return VALID_HEX.test(trimmed) ? trimmed.toLowerCase() : undefined;
+}
+
 export function getBitfieldFill(color: BitfieldColorKey, theme: 'light' | 'dark'): string {
   const found = BITFIELD_COLORS.find((c) => c.value === color) ?? BITFIELD_COLORS[0];
   return theme === 'dark' ? found.fillDark : found.fillLight;
@@ -53,6 +75,41 @@ export function normalizeBitfieldColor(value: unknown): BitfieldColorKey {
     return value as BitfieldColorKey;
   }
   return 'white';
+}
+
+export function formatBitfieldLengthShort(field: BitfieldField): string {
+  const custom = field.lengthLabel?.trim();
+  if (custom) return custom;
+  if (field.bits >= 8 && field.bits % 8 === 0) return `${field.bits / 8}B`;
+  return `${field.bits}b`;
+}
+
+export function formatBitfieldLengthLong(field: BitfieldField): string {
+  const custom = field.lengthLabel?.trim();
+  if (custom) return custom;
+  if (field.bits === 1) return '1 bit';
+  if (field.bits >= 8 && field.bits % 8 === 0) {
+    const bytes = field.bits / 8;
+    return bytes === 1 ? '1 Byte' : `${bytes} Bytes`;
+  }
+  return `${field.bits} bits`;
+}
+
+export function hasCustomBitfieldWidths(doc: BitfieldDocument): boolean {
+  return doc.fields.some(
+    (f) => typeof f.widthWeight === 'number' && Number.isFinite(f.widthWeight) && f.widthWeight > 0,
+  );
+}
+
+export function resetBitfieldWidths(doc: BitfieldDocument): BitfieldDocument {
+  return {
+    ...doc,
+    fields: doc.fields.map((f) => {
+      if (f.widthWeight === undefined) return f;
+      const { widthWeight: _removed, ...rest } = f;
+      return rest;
+    }),
+  };
 }
 
 export function normalizeBitfieldDocument(value: unknown): BitfieldDocument | null {
@@ -77,6 +134,12 @@ export function normalizeBitfieldDocument(value: unknown): BitfieldDocument | nu
     let id = typeof f.id === 'string' && f.id.trim() ? f.id : `bf-${idx}`;
     while (seen.has(id)) id = `${id}-${idx}`;
     seen.add(id);
+    const widthWeight =
+      typeof f.widthWeight === 'number' && Number.isFinite(f.widthWeight) && f.widthWeight > 0
+        ? Number(f.widthWeight.toFixed(4))
+        : undefined;
+    const lengthLabel = typeof f.lengthLabel === 'string' && f.lengthLabel.trim() ? f.lengthLabel.trim() : undefined;
+    const textColor = normalizeExactHex(f.textColor);
     return [
       {
         id,
@@ -87,11 +150,24 @@ export function normalizeBitfieldDocument(value: unknown): BitfieldDocument | nu
         note: typeof f.note === 'string' ? f.note : '',
         color: normalizeBitfieldColor(f.color),
         reserved: f.reserved === true ? true : undefined,
+        ...(widthWeight !== undefined ? { widthWeight } : {}),
+        ...(lengthLabel !== undefined ? { lengthLabel } : {}),
+        ...(f.variable === true ? { variable: true } : {}),
+        ...(textColor ? { textColor } : {}),
       },
     ];
   });
 
   if (!fields.length) return null;
+  const scaleMode: BitfieldScaleMode = rec.scaleMode === 'free' ? 'free' : 'proportional';
+  const topLabelMode: BitfieldTopLabelMode =
+    rec.topLabelMode === 'bits' || rec.topLabelMode === 'length' || rec.topLabelMode === 'none'
+      ? rec.topLabelMode
+      : scaleMode === 'free'
+        ? 'length'
+        : 'bits';
+  const fieldTextColor = normalizeExactHex(rec.fieldTextColor);
+
   return {
     title: typeof rec.title === 'string' && rec.title.trim() ? rec.title.trim() : 'Register Bitfield',
     totalBits,
@@ -99,6 +175,9 @@ export function normalizeBitfieldDocument(value: unknown): BitfieldDocument | nu
     msbLeft: rec.msbLeft !== false,
     showAttrRow: rec.showAttrRow !== false,
     annotationMode: rec.annotationMode === 'table' ? 'table' : 'callout',
+    scaleMode,
+    topLabelMode,
+    ...(fieldTextColor ? { fieldTextColor } : {}),
     fields,
   };
 }
@@ -106,6 +185,7 @@ export function normalizeBitfieldDocument(value: unknown): BitfieldDocument | nu
 /**
  * Computes exact [msb:lsb] bit indices for every field in visual order.
  * Fields are stored in visual order (MSB -> LSB when msbLeft is true).
+ * In 'free' mode with lanes > 1, fields are distributed evenly across lanes by count.
  */
 export function computeBitfieldLayout(doc: BitfieldDocument): {
   cells: ComputedBitfieldCell[];
@@ -117,6 +197,8 @@ export function computeBitfieldLayout(doc: BitfieldDocument): {
   const effectiveTotal = Math.max(doc.totalBits, usedBits);
   const lanes = Math.max(1, doc.lanes);
   const bitsPerLane = Math.ceil(effectiveTotal / lanes);
+  const isFreeMultiLane = doc.scaleMode === 'free' && lanes > 1;
+  const fieldsPerLane = Math.ceil(doc.fields.length / lanes);
 
   const cells: ComputedBitfieldCell[] = [];
   let cursorFromStart = 0;
@@ -129,7 +211,9 @@ export function computeBitfieldLayout(doc: BitfieldDocument): {
     const msb = doc.msbLeft ? effectiveTotal - 1 - startOffset : endOffset;
     const lsb = doc.msbLeft ? effectiveTotal - 1 - endOffset : startOffset;
 
-    const laneIndex = Math.min(lanes - 1, Math.floor(startOffset / bitsPerLane));
+    const laneIndex = isFreeMultiLane
+      ? Math.min(lanes - 1, Math.floor(index / Math.max(1, fieldsPerLane)))
+      : Math.min(lanes - 1, Math.floor(startOffset / bitsPerLane));
     const laneOffsetBits = startOffset - laneIndex * bitsPerLane;
     cells.push({
       field,
@@ -157,11 +241,19 @@ export function splitBitfieldField(doc: BitfieldDocument, fieldId: string): Bitf
   if (target.bits < 2) return doc;
   const leftBits = Math.floor(target.bits / 2);
   const rightBits = target.bits - leftBits;
+  const leftWeight =
+    target.widthWeight !== undefined ? Number((target.widthWeight * (leftBits / target.bits)).toFixed(4)) : undefined;
+  const rightWeight =
+    target.widthWeight !== undefined ? Number((target.widthWeight * (rightBits / target.bits)).toFixed(4)) : undefined;
   const next = [...doc.fields];
   next.splice(
     idx,
     1,
-    { ...target, bits: leftBits },
+    {
+      ...target,
+      bits: leftBits,
+      ...(leftWeight !== undefined ? { widthWeight: leftWeight } : {}),
+    },
     {
       id: `bf-${crypto.randomUUID().slice(0, 8)}`,
       bits: rightBits,
@@ -171,6 +263,8 @@ export function splitBitfieldField(doc: BitfieldDocument, fieldId: string): Bitf
       note: '',
       color: target.color,
       reserved: target.reserved,
+      ...(target.textColor ? { textColor: target.textColor } : {}),
+      ...(rightWeight !== undefined ? { widthWeight: rightWeight } : {}),
     },
   );
   return { ...doc, fields: next };
@@ -186,9 +280,16 @@ export function mergeBitfieldWithNeighbor(
   if (idx < 0 || neighborIdx < 0 || neighborIdx >= doc.fields.length) return doc;
   const current = doc.fields[idx];
   const neighbor = doc.fields[neighborIdx];
+  const hasBothWeights =
+    typeof current.widthWeight === 'number' && typeof neighbor.widthWeight === 'number';
+  const mergedWeight = hasBothWeights
+    ? Number((current.widthWeight! + neighbor.widthWeight!).toFixed(4))
+    : undefined;
+  const { widthWeight: _cw, lengthLabel: _cl, ...currentRest } = current;
   const merged: BitfieldField = {
-    ...current,
+    ...currentRest,
     bits: current.bits + neighbor.bits,
+    ...(mergedWeight !== undefined ? { widthWeight: mergedWeight } : {}),
   };
   const next = [...doc.fields];
   const start = Math.min(idx, neighborIdx);
@@ -251,8 +352,31 @@ export function createSpiFrameBitfieldTemplate(): BitfieldDocument {
   };
 }
 
+export function createSpiBurstFrameTemplate(): BitfieldDocument {
+  return {
+    title: 'SPI Burst Write Frame (Variable Length)',
+    totalBits: 48,
+    lanes: 1,
+    msbLeft: true,
+    showAttrRow: true,
+    annotationMode: 'table',
+    scaleMode: 'free',
+    topLabelMode: 'length',
+    fields: [
+      { id: 'bf-start', bits: 1, name: 'START', attr: 'SYNC', reset: '0', color: 'rose', lengthLabel: '1b', note: 'Frame start bit' },
+      { id: 'bf-rw', bits: 1, name: 'R/W', attr: 'CMD', reset: '0', color: 'yellow', lengthLabel: '1b', note: '0=Write / 1=Read' },
+      { id: 'bf-addr', bits: 7, name: 'ADDR[6:0]', attr: 'ADDR', reset: '0x00', color: 'blue', lengthLabel: '7b', note: 'Target register start address' },
+      { id: 'bf-len', bits: 8, name: 'LEN', attr: 'HDR', reset: 'N', color: 'purple', lengthLabel: '1B', note: 'Payload byte count (0..255)' },
+      { id: 'bf-data', bits: 16, name: 'DATA[0] ··· DATA[N-1]', attr: 'PAYLOAD', reset: 'Var', color: 'cyan', lengthLabel: 'N B', variable: true, note: 'Variable burst data bytes' },
+      { id: 'bf-crc', bits: 16, name: 'CRC-16', attr: 'CHK', reset: 'CCITT', color: 'green', lengthLabel: '2B', note: 'Checksum over ADDR..DATA' },
+      { id: 'bf-stop', bits: 1, name: 'STOP', attr: 'END', reset: '1', color: 'white', lengthLabel: '1b', note: 'Frame stop bit' },
+    ],
+  };
+}
+
 export const BITFIELD_TEMPLATES = [
-  { id: 'rvv', name: 'RISC-V RVV 指令位域', subtitle: '32-bit 向量加载指令编码（WaveDrom 经典示例）', document: createRvvLoadBitfieldTemplate },
+  { id: 'rvv', name: 'RISC-V RVV 指令位域', subtitle: '32-bit 向量加载指令编码', document: createRvvLoadBitfieldTemplate },
   { id: 'pll-csr', name: 'PLL_CTRL 寄存器 (CSR)', subtitle: '32-bit 控制寄存器，含 Reserved 阴影、RW/RO 与复位值', document: createPllCsrBitfieldTemplate },
-  { id: 'spi-frame', name: 'SPI 16-bit 协议帧', subtitle: 'R/W + INC + 6-bit 地址 + 8-bit 数据报文格式', document: createSpiFrameBitfieldTemplate },
+  { id: 'spi-frame', name: 'SPI 16-bit 协议帧', subtitle: 'R/W + INC + 6-bit 地址 + 8-bit 定长报文', document: createSpiFrameBitfieldTemplate },
+  { id: 'spi-burst', name: 'SPI 变长突发帧（自由帧段）', subtitle: '混合 1b/7b/1B/N B/2B 变长通信协议帧 + 说明表', document: createSpiBurstFrameTemplate },
 ] as const;

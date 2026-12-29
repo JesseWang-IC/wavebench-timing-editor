@@ -36,6 +36,7 @@ export function buildBitfieldExportSvg(doc: BitfieldDocument, options: BitfieldE
         bg: '#141820',
         stroke: '#dfe5ee',
         tick: '#8592a6',
+        varTick: '#2dd4bf',
         text: '#f3f6fa',
         muted: '#9aa6b8',
         attr: '#7eb6ff',
@@ -54,6 +55,7 @@ export function buildBitfieldExportSvg(doc: BitfieldDocument, options: BitfieldE
         bg: '#ffffff',
         stroke: '#000000',
         tick: '#556070',
+        varTick: '#0f766e',
         text: '#111111',
         muted: '#4b5563',
         attr: '#0041c4',
@@ -85,6 +87,8 @@ export function buildBitfieldExportSvg(doc: BitfieldDocument, options: BitfieldE
   parts.push(
     `.bf-title{font:500 14px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.text}}`
       + `.bf-bit{font:400 11px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${pal.tick}}`
+      + `.bf-short{font:500 11px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${pal.tick}}`
+      + `.bf-short-var{font:600 11px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${pal.varTick}}`
       + `.bf-name{font:400 13px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.text}}`
       + `.bf-name-vert{font:500 11.5px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.text};letter-spacing:0.02em}`
       + `.bf-attr{font:500 10.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${pal.attr}}`
@@ -103,69 +107,104 @@ export function buildBitfieldExportSvg(doc: BitfieldDocument, options: BitfieldE
 
   if (options.includeTitle && doc.title.trim()) {
     parts.push(`<text x="${plan.padX}" y="24" class="bf-title">${escapeXml(doc.title)}</text>`);
-    parts.push(
-      `<text x="${totalWidth - plan.padX}" y="24" text-anchor="end" class="bf-bit">${doc.totalBits}-bit · WaveBench</text>`,
-    );
+    const rightMeta = plan.scaleMode === 'free' ? 'WaveBench' : `${doc.totalBits}-bit · WaveBench`;
+    parts.push(`<text x="${totalWidth - plan.padX}" y="24" text-anchor="end" class="bf-bit">${rightMeta}</text>`);
   }
 
   for (const lane of plan.lanes) {
     for (const c of lane.cells) {
-      const { cell, x, w, cx, boxY, boxH, rawName, labelMode, labelFontSize } = c;
+      const { cell, x, w, cx, boxY, boxH, rawName, labelMode, labelFontSize, topLabel, variable, showBitTicks, textColor } = c;
       const fill = cell.field.reserved
         ? 'url(#bf-rsvd-hatch)'
         : getBitfieldFill(cell.field.color, options.theme);
 
-      // Bit index numbers above field
-      if (cell.field.bits === 1) {
-        parts.push(`<text x="${fmt(cx)}" y="${fmt(boxY - 6)}" text-anchor="middle" class="bf-bit">${cell.msb}</text>`);
+      // Minimal top label (bits / short length / none — zero brackets!)
+      if (plan.topLabelMode === 'bits') {
+        if (cell.field.bits === 1) {
+          parts.push(`<text x="${fmt(cx)}" y="${fmt(boxY - 6)}" text-anchor="middle" class="bf-bit">${cell.msb}</text>`);
+        } else {
+          const inset = Math.min(w / 2, Math.min(plan.bitW / 2, 12));
+          parts.push(`<text x="${fmt(x + inset)}" y="${fmt(boxY - 6)}" text-anchor="middle" class="bf-bit">${cell.msb}</text>`);
+          parts.push(`<text x="${fmt(x + w - inset)}" y="${fmt(boxY - 6)}" text-anchor="middle" class="bf-bit">${cell.lsb}</text>`);
+        }
+      } else if (plan.topLabelMode === 'length' && topLabel) {
+        const labelY = variable ? boxY - 12 : boxY - 7;
+        parts.push(
+          `<text x="${fmt(cx)}" y="${fmt(labelY)}" text-anchor="middle" class="${variable ? 'bf-short-var' : 'bf-short'}">${escapeXml(topLabel)}</text>`,
+        );
+      }
+
+      // Field box (with optional double S-wave break for variable-length segments)
+      if (variable) {
+        const gapHalf = Math.min(6, w * 0.12);
+        const gx1 = cx - gapHalf;
+        const gx2 = cx + gapHalf;
+        const by2 = boxY + boxH;
+        parts.push(`<rect x="${fmt(x)}" y="${fmt(boxY)}" width="${fmt(w)}" height="${fmt(boxH)}" fill="${fill}" stroke="none" />`);
+        parts.push(
+          `<path d="M ${fmt(x)} ${fmt(boxY)} H ${fmt(gx1)} M ${fmt(gx2)} ${fmt(boxY)} H ${fmt(x + w)} V ${fmt(by2)} H ${fmt(gx2)} M ${fmt(gx1)} ${fmt(by2)} H ${fmt(x)} Z" fill="none" stroke="${pal.stroke}" stroke-width="1.15" />`,
+        );
+        // Top & bottom double S-wave break marks
+        for (const edgeY of [boxY, by2]) {
+          for (const bx of [gx1 + 1, gx2 + 1]) {
+            parts.push(
+              `<path d="M ${fmt(bx + 1)} ${fmt(edgeY - 5)} C ${fmt(bx - 3)} ${fmt(edgeY - 2)}, ${fmt(bx + 1)} ${fmt(edgeY + 2)}, ${fmt(bx - 3)} ${fmt(edgeY + 5)}" fill="none" stroke="${pal.stroke}" stroke-width="1.15" stroke-linecap="round" />`,
+            );
+          }
+        }
       } else {
-        const inset = Math.min(plan.bitW / 2, 12);
-        parts.push(`<text x="${fmt(x + inset)}" y="${fmt(boxY - 6)}" text-anchor="middle" class="bf-bit">${cell.msb}</text>`);
-        parts.push(`<text x="${fmt(x + w - inset)}" y="${fmt(boxY - 6)}" text-anchor="middle" class="bf-bit">${cell.lsb}</text>`);
-      }
-
-      // Field box
-      parts.push(
-        `<rect x="${fmt(x)}" y="${fmt(boxY)}" width="${fmt(w)}" height="${fmt(boxH)}" fill="${fill}" stroke="${pal.stroke}" stroke-width="1.15" />`,
-      );
-
-      // Subtle inner per-bit ticks along top & bottom edges
-      for (let b = 1; b < cell.field.bits; b += 1) {
-        const tx = x + b * plan.bitW;
         parts.push(
-          `<line x1="${fmt(tx)}" y1="${fmt(boxY)}" x2="${fmt(tx)}" y2="${fmt(boxY + 4)}" stroke="${pal.stroke}" stroke-width="0.7" stroke-opacity="0.45" />`,
-        );
-        parts.push(
-          `<line x1="${fmt(tx)}" y1="${fmt(boxY + boxH - 4)}" x2="${fmt(tx)}" y2="${fmt(boxY + boxH)}" stroke="${pal.stroke}" stroke-width="0.7" stroke-opacity="0.45" />`,
+          `<rect x="${fmt(x)}" y="${fmt(boxY)}" width="${fmt(w)}" height="${fmt(boxH)}" fill="${fill}" stroke="${pal.stroke}" stroke-width="1.15" />`,
         );
       }
+
+      // Subtle inner per-bit ticks along top & bottom edges (only when proportional & unresized)
+      if (showBitTicks) {
+        for (let b = 1; b < cell.field.bits; b += 1) {
+          const tx = x + b * plan.bitW;
+          parts.push(
+            `<line x1="${fmt(tx)}" y1="${fmt(boxY)}" x2="${fmt(tx)}" y2="${fmt(boxY + 4)}" stroke="${pal.stroke}" stroke-width="0.7" stroke-opacity="0.45" />`,
+          );
+          parts.push(
+            `<line x1="${fmt(tx)}" y1="${fmt(boxY + boxH - 4)}" x2="${fmt(tx)}" y2="${fmt(boxY + boxH)}" stroke="${pal.stroke}" stroke-width="0.7" stroke-opacity="0.45" />`,
+          );
+        }
+      }
+
+      const colorFillAttr = textColor ? ` fill="${textColor}"` : '';
+      const buildStyle = (defaultSize: number) => {
+        const decls: string[] = [];
+        if (labelFontSize !== defaultSize) decls.push(`font-size:${fmt(labelFontSize)}px`);
+        if (textColor) decls.push(`fill:${textColor}`);
+        return decls.length ? ` style="${decls.join(';')}"` : '';
+      };
 
       // Field label
       if (labelMode === 'binary') {
-        const fontAttr = labelFontSize !== 13 ? ` style="font-size:${fmt(labelFontSize)}px"` : '';
+        const attrs = `${colorFillAttr}${buildStyle(13)}`;
         for (let b = 0; b < rawName.length; b += 1) {
           parts.push(
-            `<text x="${fmt(x + (b + 0.5) * plan.bitW)}" y="${fmt(boxY + boxH / 2)}" text-anchor="middle" dominant-baseline="central" class="bf-name"${fontAttr}>${escapeXml(rawName[b])}</text>`,
+            `<text x="${fmt(x + (b + 0.5) * plan.bitW)}" y="${fmt(boxY + boxH / 2)}" text-anchor="middle" dominant-baseline="central" class="bf-name"${attrs}>${escapeXml(rawName[b])}</text>`,
           );
         }
       } else if (labelMode === 'horizontal' && rawName) {
         const clipId = `bf-clip-${cell.index}`;
-        const fontAttr = labelFontSize !== 13 ? ` style="font-size:${fmt(labelFontSize)}px"` : '';
+        const attrs = `${colorFillAttr}${buildStyle(13)}`;
         parts.push(
           `<clipPath id="${clipId}"><rect x="${fmt(x + 2)}" y="${fmt(boxY + 2)}" width="${fmt(Math.max(0, w - 4))}" height="${fmt(boxH - 4)}" /></clipPath>`,
         );
         parts.push(
-          `<text x="${fmt(cx)}" y="${fmt(boxY + boxH / 2)}" text-anchor="middle" dominant-baseline="central" class="bf-name"${fontAttr} clip-path="url(#${clipId})">${escapeXml(rawName)}</text>`,
+          `<text x="${fmt(cx)}" y="${fmt(boxY + boxH / 2)}" text-anchor="middle" dominant-baseline="central" class="bf-name"${attrs} clip-path="url(#${clipId})">${escapeXml(rawName)}</text>`,
         );
       } else if (labelMode === 'vertical' && rawName) {
         const clipId = `bf-clip-${cell.index}`;
         const cy = boxY + boxH / 2;
-        const fontAttr = labelFontSize !== 11.5 ? ` style="font-size:${fmt(labelFontSize)}px"` : '';
+        const attrs = `${colorFillAttr}${buildStyle(11.5)}`;
         parts.push(
           `<clipPath id="${clipId}"><rect x="${fmt(x + 1.5)}" y="${fmt(boxY + 2)}" width="${fmt(Math.max(0, w - 3))}" height="${fmt(boxH - 4)}" /></clipPath>`,
         );
         parts.push(
-          `<g clip-path="url(#${clipId})"><text x="${fmt(cx)}" y="${fmt(cy)}" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 ${fmt(cx)} ${fmt(cy)})" class="bf-name-vert"${fontAttr}>${escapeXml(rawName)}</text></g>`,
+          `<g clip-path="url(#${clipId})"><text x="${fmt(cx)}" y="${fmt(cy)}" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 ${fmt(cx)} ${fmt(cy)})" class="bf-name-vert"${attrs}>${escapeXml(rawName)}</text></g>`,
         );
       }
     }
@@ -203,7 +242,7 @@ export function buildBitfieldExportSvg(doc: BitfieldDocument, options: BitfieldE
     }
   }
 
-  // Optional Datasheet Register Field Table (table mode)
+  // Optional Datasheet Register / Frame Field Table (table mode)
   if (plan.table) {
     const t = plan.table;
     const cols = t.columns;
@@ -214,7 +253,7 @@ export function buildBitfieldExportSvg(doc: BitfieldDocument, options: BitfieldE
     parts.push(`<line x1="${fmt(t.x)}" y1="${fmt(t.y + t.headerHeight)}" x2="${fmt(xEnd)}" y2="${fmt(t.y + t.headerHeight)}" stroke="${pal.tblBorder}" stroke-width="1" />`);
 
     const hdrCy = t.y + t.headerHeight / 2;
-    parts.push(`<text x="${fmt(cols.bitsX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">Bits</text>`);
+    parts.push(`<text x="${fmt(cols.bitsX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">${t.firstColHeader}</text>`);
     parts.push(`<text x="${fmt(cols.fieldSwatchX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">Field</text>`);
     if (cols.showAttrCols) {
       parts.push(`<text x="${fmt(cols.accessX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">Access</text>`);

@@ -491,16 +491,37 @@ export async function handleCreateBitfieldDiagram(args: Record<string, unknown>)
         ? 2
         : 1;
 
-  const fields: BitfieldField[] = (rawFields as Record<string, unknown>[]).map((f, idx) => ({
-    id: typeof f.id === 'string' && f.id.trim() ? f.id.trim() : `bf-${idx + 1}`,
-    bits: typeof f.bits === 'number' && Number.isInteger(f.bits) && f.bits >= 1 ? f.bits : 1,
-    name: typeof f.name === 'string' ? f.name : '',
-    attr: typeof f.attr === 'string' ? f.attr : '',
-    reset: typeof f.reset === 'string' ? f.reset : '',
-    note: typeof f.note === 'string' ? f.note : '',
-    color: normalizeBitfieldColor(f.color),
-    reserved: f.reserved === true ? true : undefined,
-  }));
+  const fields: BitfieldField[] = (rawFields as Record<string, unknown>[]).map((f, idx) => {
+    const textColor = resolveOptionalColor(f.textColor);
+    const lengthLabel = typeof f.lengthLabel === 'string' && f.lengthLabel.trim() ? f.lengthLabel.trim() : undefined;
+    const widthWeight =
+      typeof f.widthWeight === 'number' && Number.isFinite(f.widthWeight) && f.widthWeight > 0
+        ? f.widthWeight
+        : undefined;
+    return {
+      id: typeof f.id === 'string' && f.id.trim() ? f.id.trim() : `bf-${idx + 1}`,
+      bits: typeof f.bits === 'number' && Number.isInteger(f.bits) && f.bits >= 1 ? f.bits : 1,
+      name: typeof f.name === 'string' ? f.name : '',
+      attr: typeof f.attr === 'string' ? f.attr : '',
+      reset: typeof f.reset === 'string' ? f.reset : '',
+      note: typeof f.note === 'string' ? f.note : '',
+      color: normalizeBitfieldColor(f.color),
+      reserved: f.reserved === true ? true : undefined,
+      ...(lengthLabel !== undefined ? { lengthLabel } : {}),
+      ...(f.variable === true ? { variable: true } : {}),
+      ...(widthWeight !== undefined ? { widthWeight } : {}),
+      ...(textColor ? { textColor } : {}),
+    };
+  });
+
+  const fieldTextColor = resolveOptionalColor(args.fieldTextColor);
+  const scaleMode = args.scaleMode === 'free' ? 'free' : 'proportional';
+  const topLabelMode =
+    args.topLabelMode === 'bits' || args.topLabelMode === 'length' || args.topLabelMode === 'none'
+      ? args.topLabelMode
+      : scaleMode === 'free'
+        ? 'length'
+        : 'bits';
 
   const doc = normalizeBitfieldDocument({
     title: typeof args.title === 'string' && args.title.trim() ? args.title.trim() : 'Register Bitfield',
@@ -509,6 +530,9 @@ export async function handleCreateBitfieldDiagram(args: Record<string, unknown>)
     msbLeft: args.msbLeft !== false,
     showAttrRow: args.showAttrRow !== false,
     annotationMode: args.annotationMode === 'table' ? 'table' : 'callout',
+    scaleMode,
+    topLabelMode,
+    ...(fieldTextColor ? { fieldTextColor } : {}),
     fields,
   });
   if (!doc) throw new Error('Failed to normalize bitfield document.');
@@ -547,6 +571,8 @@ export async function handleCreateBitfieldDiagram(args: Record<string, unknown>)
     usedBits: layout.usedBits,
     overflow: layout.overflow,
     annotationMode: doc.annotationMode,
+    scaleMode: doc.scaleMode,
+    topLabelMode: doc.topLabelMode,
     fields: layout.cells.map((c) => ({
       name: c.field.name || (c.field.reserved ? 'Reserved' : ''),
       range: c.msb === c.lsb ? `[${c.msb}]` : `[${c.msb}:${c.lsb}]`,

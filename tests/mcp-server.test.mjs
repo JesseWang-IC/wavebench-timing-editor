@@ -265,6 +265,33 @@ test('MCP stdio server lists tools, creates/edits timing & bitfield diagrams, va
   assert.match(colorEditedSvgText, /fill="#475569" style="fill:#475569">CLK</);
   assert.match(colorEditedSvgText, /fill="#475569" style="fill:#475569">EN</);
 
+  // 5d. Free-frame bitfield with custom length tags, variable // break, and field text colors
+  const ffJson = join(workDir, 'spi-burst.json');
+  const ffSvg = join(workDir, 'spi-burst.svg');
+  const ffRes = await client.callTool('wavebench_create_bitfield_diagram', {
+    title: 'SPI Burst',
+    totalBits: 32,
+    scaleMode: 'free',
+    topLabelMode: 'length',
+    annotationMode: 'table',
+    fieldTextColor: '#111111',
+    fields: [
+      { bits: 1, name: 'START', color: 'rose', lengthLabel: '1b', textColor: '#c92a2a', note: 'Start' },
+      { bits: 16, name: 'DATA[0..N-1]', color: 'cyan', lengthLabel: 'N B', variable: true, note: 'Payload' },
+      { bits: 16, name: 'CRC-16', color: 'green', lengthLabel: '2B', note: 'Checksum' },
+    ],
+    outputJsonPath: ffJson,
+    outputSvgPath: ffSvg,
+  });
+  assert.equal(ffRes.isError, false);
+  assert.equal(ffRes.data.scaleMode, 'free');
+  assert.equal(ffRes.data.topLabelMode, 'length');
+  const ffSvgText = await readFile(ffSvg, 'utf8');
+  assert.match(ffSvgText, />N B</);
+  assert.match(ffSvgText, />Length</);
+  assert.match(ffSvgText, /fill="#c92a2a".*>START</);
+  assert.match(ffSvgText, /fill="#111111".*>CRC-16</);
+
   const validated = await client.callTool('wavebench_validate_json', { inputJsonPath: bfJson });
   assert.equal(validated.isError, false);
   assert.equal(validated.data.valid, true);

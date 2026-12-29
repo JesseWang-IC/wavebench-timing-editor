@@ -510,13 +510,37 @@ var BITFIELD_COLORS = [
   { name: "\u7EFF", value: "green", fillLight: "#daf7d6", fillDark: "#1b3a26" },
   { name: "\u9EC4", value: "yellow", fillLight: "#fff6c4", fillDark: "#453618" },
   { name: "\u7D2B", value: "purple", fillLight: "#f0dcff", fillDark: "#36234d" }
-];
+], VALID_HEX3 = /^#[0-9a-f]{6}$/i;
+function normalizeExactHex(value) {
+  if (typeof value != "string") return;
+  let trimmed = value.trim();
+  return VALID_HEX3.test(trimmed) ? trimmed.toLowerCase() : void 0;
+}
 function getBitfieldFill(color, theme) {
   let found = BITFIELD_COLORS.find((c) => c.value === color) ?? BITFIELD_COLORS[0];
   return theme === "dark" ? found.fillDark : found.fillLight;
 }
 function normalizeBitfieldColor(value) {
   return typeof value == "string" && BITFIELD_COLORS.some((c) => c.value === value) ? value : "white";
+}
+function formatBitfieldLengthShort(field) {
+  let custom = field.lengthLabel?.trim();
+  return custom || (field.bits >= 8 && field.bits % 8 === 0 ? `${field.bits / 8}B` : `${field.bits}b`);
+}
+function formatBitfieldLengthLong(field) {
+  let custom = field.lengthLabel?.trim();
+  if (custom) return custom;
+  if (field.bits === 1) return "1 bit";
+  if (field.bits >= 8 && field.bits % 8 === 0) {
+    let bytes = field.bits / 8;
+    return bytes === 1 ? "1 Byte" : `${bytes} Bytes`;
+  }
+  return `${field.bits} bits`;
+}
+function hasCustomBitfieldWidths(doc) {
+  return doc.fields.some(
+    (f) => typeof f.widthWeight == "number" && Number.isFinite(f.widthWeight) && f.widthWeight > 0
+  );
 }
 function normalizeBitfieldDocument(value) {
   if (!value || typeof value != "object") return null;
@@ -526,7 +550,9 @@ function normalizeBitfieldDocument(value) {
     if (!item || typeof item != "object") return [];
     let f = item, bits = typeof f.bits == "number" && Number.isInteger(f.bits) && f.bits >= 1 && f.bits <= 128 ? f.bits : 1, id = typeof f.id == "string" && f.id.trim() ? f.id : `bf-${idx}`;
     for (; seen.has(id); ) id = `${id}-${idx}`;
-    return seen.add(id), [
+    seen.add(id);
+    let widthWeight = typeof f.widthWeight == "number" && Number.isFinite(f.widthWeight) && f.widthWeight > 0 ? Number(f.widthWeight.toFixed(4)) : void 0, lengthLabel = typeof f.lengthLabel == "string" && f.lengthLabel.trim() ? f.lengthLabel.trim() : void 0, textColor = normalizeExactHex(f.textColor);
+    return [
       {
         id,
         bits,
@@ -535,26 +561,35 @@ function normalizeBitfieldDocument(value) {
         reset: typeof f.reset == "string" ? f.reset : "",
         note: typeof f.note == "string" ? f.note : "",
         color: normalizeBitfieldColor(f.color),
-        reserved: f.reserved === !0 ? !0 : void 0
+        reserved: f.reserved === !0 ? !0 : void 0,
+        ...widthWeight !== void 0 ? { widthWeight } : {},
+        ...lengthLabel !== void 0 ? { lengthLabel } : {},
+        ...f.variable === !0 ? { variable: !0 } : {},
+        ...textColor ? { textColor } : {}
       }
     ];
   });
-  return fields.length ? {
+  if (!fields.length) return null;
+  let scaleMode = rec.scaleMode === "free" ? "free" : "proportional", topLabelMode = rec.topLabelMode === "bits" || rec.topLabelMode === "length" || rec.topLabelMode === "none" ? rec.topLabelMode : scaleMode === "free" ? "length" : "bits", fieldTextColor = normalizeExactHex(rec.fieldTextColor);
+  return {
     title: typeof rec.title == "string" && rec.title.trim() ? rec.title.trim() : "Register Bitfield",
     totalBits,
     lanes,
     msbLeft: rec.msbLeft !== !1,
     showAttrRow: rec.showAttrRow !== !1,
     annotationMode: rec.annotationMode === "table" ? "table" : "callout",
+    scaleMode,
+    topLabelMode,
+    ...fieldTextColor ? { fieldTextColor } : {},
     fields
-  } : null;
+  };
 }
 function computeBitfieldLayout(doc) {
-  let usedBits = doc.fields.reduce((sum, f) => sum + f.bits, 0), effectiveTotal = Math.max(doc.totalBits, usedBits), lanes = Math.max(1, doc.lanes), bitsPerLane = Math.ceil(effectiveTotal / lanes), cells = [], cursorFromStart = 0;
+  let usedBits = doc.fields.reduce((sum, f) => sum + f.bits, 0), effectiveTotal = Math.max(doc.totalBits, usedBits), lanes = Math.max(1, doc.lanes), bitsPerLane = Math.ceil(effectiveTotal / lanes), isFreeMultiLane = doc.scaleMode === "free" && lanes > 1, fieldsPerLane = Math.ceil(doc.fields.length / lanes), cells = [], cursorFromStart = 0;
   return doc.fields.forEach((field, index) => {
     let startOffset = cursorFromStart, endOffset = cursorFromStart + field.bits - 1;
     cursorFromStart += field.bits;
-    let msb = doc.msbLeft ? effectiveTotal - 1 - startOffset : endOffset, lsb = doc.msbLeft ? effectiveTotal - 1 - endOffset : startOffset, laneIndex = Math.min(lanes - 1, Math.floor(startOffset / bitsPerLane)), laneOffsetBits = startOffset - laneIndex * bitsPerLane;
+    let msb = doc.msbLeft ? effectiveTotal - 1 - startOffset : endOffset, lsb = doc.msbLeft ? effectiveTotal - 1 - endOffset : startOffset, laneIndex = isFreeMultiLane ? Math.min(lanes - 1, Math.floor(index / Math.max(1, fieldsPerLane))) : Math.min(lanes - 1, Math.floor(startOffset / bitsPerLane)), laneOffsetBits = startOffset - laneIndex * bitsPerLane;
     cells.push({
       field,
       index,
@@ -625,10 +660,32 @@ function createSpiFrameBitfieldTemplate() {
     ]
   };
 }
+function createSpiBurstFrameTemplate() {
+  return {
+    title: "SPI Burst Write Frame (Variable Length)",
+    totalBits: 48,
+    lanes: 1,
+    msbLeft: !0,
+    showAttrRow: !0,
+    annotationMode: "table",
+    scaleMode: "free",
+    topLabelMode: "length",
+    fields: [
+      { id: "bf-start", bits: 1, name: "START", attr: "SYNC", reset: "0", color: "rose", lengthLabel: "1b", note: "Frame start bit" },
+      { id: "bf-rw", bits: 1, name: "R/W", attr: "CMD", reset: "0", color: "yellow", lengthLabel: "1b", note: "0=Write / 1=Read" },
+      { id: "bf-addr", bits: 7, name: "ADDR[6:0]", attr: "ADDR", reset: "0x00", color: "blue", lengthLabel: "7b", note: "Target register start address" },
+      { id: "bf-len", bits: 8, name: "LEN", attr: "HDR", reset: "N", color: "purple", lengthLabel: "1B", note: "Payload byte count (0..255)" },
+      { id: "bf-data", bits: 16, name: "DATA[0] \xB7\xB7\xB7 DATA[N-1]", attr: "PAYLOAD", reset: "Var", color: "cyan", lengthLabel: "N B", variable: !0, note: "Variable burst data bytes" },
+      { id: "bf-crc", bits: 16, name: "CRC-16", attr: "CHK", reset: "CCITT", color: "green", lengthLabel: "2B", note: "Checksum over ADDR..DATA" },
+      { id: "bf-stop", bits: 1, name: "STOP", attr: "END", reset: "1", color: "white", lengthLabel: "1b", note: "Frame stop bit" }
+    ]
+  };
+}
 var BITFIELD_TEMPLATES = [
-  { id: "rvv", name: "RISC-V RVV \u6307\u4EE4\u4F4D\u57DF", subtitle: "32-bit \u5411\u91CF\u52A0\u8F7D\u6307\u4EE4\u7F16\u7801\uFF08WaveDrom \u7ECF\u5178\u793A\u4F8B\uFF09", document: createRvvLoadBitfieldTemplate },
+  { id: "rvv", name: "RISC-V RVV \u6307\u4EE4\u4F4D\u57DF", subtitle: "32-bit \u5411\u91CF\u52A0\u8F7D\u6307\u4EE4\u7F16\u7801", document: createRvvLoadBitfieldTemplate },
   { id: "pll-csr", name: "PLL_CTRL \u5BC4\u5B58\u5668 (CSR)", subtitle: "32-bit \u63A7\u5236\u5BC4\u5B58\u5668\uFF0C\u542B Reserved \u9634\u5F71\u3001RW/RO \u4E0E\u590D\u4F4D\u503C", document: createPllCsrBitfieldTemplate },
-  { id: "spi-frame", name: "SPI 16-bit \u534F\u8BAE\u5E27", subtitle: "R/W + INC + 6-bit \u5730\u5740 + 8-bit \u6570\u636E\u62A5\u6587\u683C\u5F0F", document: createSpiFrameBitfieldTemplate }
+  { id: "spi-frame", name: "SPI 16-bit \u534F\u8BAE\u5E27", subtitle: "R/W + INC + 6-bit \u5730\u5740 + 8-bit \u5B9A\u957F\u62A5\u6587", document: createSpiFrameBitfieldTemplate },
+  { id: "spi-burst", name: "SPI \u53D8\u957F\u7A81\u53D1\u5E27\uFF08\u81EA\u7531\u5E27\u6BB5\uFF09", subtitle: "\u6DF7\u5408 1b/7b/1B/N B/2B \u53D8\u957F\u901A\u4FE1\u534F\u8BAE\u5E27 + \u8BF4\u660E\u8868", document: createSpiBurstFrameTemplate }
 ];
 
 // src/model/bitfield-layout.ts
@@ -864,11 +921,41 @@ function layoutLaneCallouts(cells, boxBottom, minX, maxX) {
   }
   return { callouts, stems, bottomY };
 }
+function defaultFreeWeight(cell) {
+  let rawName = cell.field.name.trim();
+  return Math.max(48, estimateTextWidth(rawName || "Field", 13) + 28) + Math.log2(Math.max(1, cell.field.bits)) * 10 + (cell.field.variable ? 76 : 0);
+}
 function buildBitfieldRenderPlan(doc, options) {
-  let annotationMode = doc.annotationMode === "table" ? "table" : "callout", totalWidth = Math.max(760, options?.width ?? 960), padX = 28, plotW = totalWidth - padX * 2, layout = computeBitfieldLayout(doc), lanesCount = Math.max(1, doc.lanes), bitW = plotW / Math.max(1, layout.bitsPerLane), topOffset = options?.topOffset ?? 16, minX = 10, maxX = totalWidth - 10, lanes = [], currentY = topOffset;
+  let annotationMode = doc.annotationMode === "table" ? "table" : "callout", scaleMode = doc.scaleMode === "free" ? "free" : "proportional", topLabelMode = doc.topLabelMode === "bits" || doc.topLabelMode === "length" || doc.topLabelMode === "none" ? doc.topLabelMode : scaleMode === "free" ? "length" : "bits", hasCustomWidths = hasCustomBitfieldWidths(doc), totalWidth = Math.max(760, options?.width ?? 960), padX = 28, plotW = totalWidth - padX * 2, layout = computeBitfieldLayout(doc), lanesCount = Math.max(1, doc.lanes), bitW = plotW / Math.max(1, layout.bitsPerLane), topOffset = options?.topOffset ?? 16, minX = 10, maxX = totalWidth - 10, lanes = [], currentY = topOffset;
   for (let laneIdx = 0; laneIdx < lanesCount; laneIdx += 1) {
-    let laneCells = layout.cells.filter((c) => c.laneIndex === laneIdx), boxY = currentY + 20, hasVertical = !1, maxVertReqH = MIN_VERT_BOX_H, prelim = laneCells.map((cell) => {
-      let x = padX + cell.laneOffsetBits * bitW, w = cell.field.bits * bitW, cx = x + w / 2, rawName = cell.field.name.trim(), isBinarySpread = /^[01xXzZ]+$/.test(rawName) && rawName.length === cell.field.bits && cell.field.bits > 1, labelMode = "none", labelFontSize = 13;
+    let laneCells = layout.cells.filter((c) => c.laneIndex === laneIdx), hasVariable = laneCells.some((c) => !!c.field.variable), topPad = topLabelMode === "none" ? 10 : topLabelMode === "length" && hasVariable ? 24 : 20, boxY = currentY + topPad, hasLaneCustomWidth = laneCells.some(
+      (c) => typeof c.field.widthWeight == "number" && Number.isFinite(c.field.widthWeight) && c.field.widthWeight > 0
+    ), geometry = [];
+    if (scaleMode === "proportional" && !hasLaneCustomWidth)
+      for (let cell of laneCells)
+        geometry.push({
+          x: padX + cell.laneOffsetBits * bitW,
+          w: cell.field.bits * bitW
+        });
+    else if (scaleMode === "proportional" && hasLaneCustomWidth) {
+      let laneUsedBits = laneCells.reduce((s, c) => s + c.field.bits, 0), laneOccupiedW = laneUsedBits >= layout.bitsPerLane ? plotW : Math.min(plotW, laneUsedBits * bitW), weights = laneCells.map(
+        (c) => typeof c.field.widthWeight == "number" && c.field.widthWeight > 0 ? c.field.widthWeight : Math.max(1, c.field.bits)
+      ), sumW = weights.reduce((s, v) => s + v, 0) || 1, cursorX = padX;
+      laneCells.forEach((_, idx) => {
+        let w = weights[idx] / sumW * laneOccupiedW;
+        geometry.push({ x: cursorX, w }), cursorX += w;
+      });
+    } else {
+      let weights = laneCells.map(
+        (c) => typeof c.field.widthWeight == "number" && c.field.widthWeight > 0 ? c.field.widthWeight : defaultFreeWeight(c)
+      ), sumW = weights.reduce((s, v) => s + v, 0) || 1, cursorX = padX;
+      laneCells.forEach((_, idx) => {
+        let w = weights[idx] / sumW * plotW;
+        geometry.push({ x: cursorX, w }), cursorX += w;
+      });
+    }
+    let hasVertical = !1, maxVertReqH = MIN_VERT_BOX_H, prelim = laneCells.map((cell, idx) => {
+      let { x, w } = geometry[idx], cx = x + w / 2, rawName = cell.field.name.trim(), isBinarySpread = scaleMode === "proportional" && !hasLaneCustomWidth && /^[01xXzZ]+$/.test(rawName) && rawName.length === cell.field.bits && cell.field.bits > 1, labelMode = "none", labelFontSize = 13;
       if (isBinarySpread)
         labelMode = "binary", labelFontSize = Math.min(13, Math.max(9.5, bitW * 0.62));
       else if (rawName) {
@@ -885,12 +972,39 @@ function buildBitfieldRenderPlan(doc, options) {
       }
       let attrText = doc.showAttrRow ? [cell.field.attr?.trim(), cell.field.reset?.trim() ? `rst=${cell.field.reset.trim()}` : ""].filter(Boolean).join(" \xB7 ") : "", noteLines = (cell.field.note ?? "").split(`
 `).map((l) => l.trim()).filter(Boolean);
-      return { cell, x, w, cx, rawName, labelMode, labelFontSize, attrText, noteLines };
-    }), boxH = hasVertical ? Math.min(MAX_BOX_H, Math.max(MIN_VERT_BOX_H, maxVertReqH)) : BASE_BOX_H, cellPlans = prelim.map((p) => ({
+      return {
+        cell,
+        x,
+        w,
+        cx,
+        rawName,
+        labelMode,
+        labelFontSize,
+        topLabel: topLabelMode === "length" ? formatBitfieldLengthShort(cell.field) : "",
+        variable: !!cell.field.variable,
+        showBitTicks: scaleMode === "proportional" && !hasLaneCustomWidth && !cell.field.variable,
+        textColor: cell.field.textColor ?? doc.fieldTextColor,
+        attrText,
+        noteLines
+      };
+    }), boxH = hasVertical ? Math.min(MAX_BOX_H, Math.max(MIN_VERT_BOX_H, maxVertReqH)) : scaleMode === "free" ? 44 : BASE_BOX_H, cellPlans = prelim.map((p) => ({
       ...p,
       boxY,
       boxH
-    })), boxBottom = boxY + boxH;
+    })), dividers = [];
+    for (let i = 0; i < cellPlans.length - 1; i += 1) {
+      let left = cellPlans[i], right = cellPlans[i + 1];
+      dividers.push({
+        leftFieldId: left.cell.field.id,
+        rightFieldId: right.cell.field.id,
+        x: left.x + left.w,
+        boxY,
+        boxH,
+        leftW: left.w,
+        rightW: right.w
+      });
+    }
+    let boxBottom = boxY + boxH;
     if (annotationMode === "callout") {
       let { callouts, stems, bottomY } = layoutLaneCallouts(cellPlans, boxBottom, minX, maxX), laneHeight = bottomY - currentY + 12;
       lanes.push({
@@ -900,11 +1014,12 @@ function buildBitfieldRenderPlan(doc, options) {
         boxH,
         height: laneHeight,
         cells: cellPlans,
+        dividers,
         callouts,
         stems
       }), currentY += laneHeight;
     } else {
-      let laneHeight = 20 + boxH + 14;
+      let laneHeight = topPad + boxH + (hasVariable ? 18 : 14);
       lanes.push({
         laneIndex: laneIdx,
         topY: currentY,
@@ -912,6 +1027,7 @@ function buildBitfieldRenderPlan(doc, options) {
         boxH,
         height: laneHeight,
         cells: cellPlans,
+        dividers,
         callouts: [],
         stems: []
       }), currentY += laneHeight;
@@ -919,26 +1035,26 @@ function buildBitfieldRenderPlan(doc, options) {
   }
   let table = null, totalHeight = currentY + 12;
   if (annotationMode === "table") {
-    let columns = doc.showAttrRow || doc.fields.some((f) => !!f.attr?.trim() || !!f.reset?.trim()) ? {
+    let firstColHeader = scaleMode === "free" || topLabelMode === "length" ? "Length" : "Bits", columns = doc.showAttrRow || doc.fields.some((f) => !!f.attr?.trim() || !!f.reset?.trim()) ? {
       showAttrCols: !0,
-      bitsX: padX + 14,
-      fieldSwatchX: padX + 102,
-      fieldNameX: padX + 119,
-      accessX: padX + 292,
-      resetX: padX + 392,
-      descX: padX + 502,
-      descMaxW: Math.max(160, plotW - 516)
-    } : {
-      showAttrCols: !1,
       bitsX: padX + 14,
       fieldSwatchX: padX + 108,
       fieldNameX: padX + 125,
-      accessX: padX + 125,
-      resetX: padX + 125,
-      descX: padX + 320,
-      descMaxW: Math.max(200, plotW - 334)
+      accessX: padX + 308,
+      resetX: padX + 408,
+      descX: padX + 516,
+      descMaxW: Math.max(160, plotW - 530)
+    } : {
+      showAttrCols: !1,
+      bitsX: padX + 14,
+      fieldSwatchX: padX + 114,
+      fieldNameX: padX + 131,
+      accessX: padX + 131,
+      resetX: padX + 131,
+      descX: padX + 328,
+      descMaxW: Math.max(200, plotW - 342)
     }, tableTop = currentY + 10, rowY = tableTop + TABLE_HEADER_H, rows = layout.cells.map((cell) => {
-      let rangeText = cell.msb === cell.lsb ? `[${cell.msb}]` : `[${cell.msb}:${cell.lsb}]`, name = cell.field.name.trim() || (cell.field.reserved ? "Reserved" : "\u2014"), descLines = wrapNoteForTable(cell.field.note, columns.descMaxW, 11.5), height = Math.max(28, 12 + descLines.length * TABLE_LINE_H), row = {
+      let rangeText = firstColHeader === "Length" ? formatBitfieldLengthLong(cell.field) : cell.msb === cell.lsb ? `[${cell.msb}]` : `[${cell.msb}:${cell.lsb}]`, name = cell.field.name.trim() || (cell.field.reserved ? "Reserved" : "\u2014"), descLines = wrapNoteForTable(cell.field.note, columns.descMaxW, 11.5), height = Math.max(28, 12 + descLines.length * TABLE_LINE_H), row = {
         fieldId: cell.field.id,
         index: cell.index,
         rangeText,
@@ -954,6 +1070,7 @@ function buildBitfieldRenderPlan(doc, options) {
       return rowY += height, row;
     }), tableTotalH = TABLE_HEADER_H + rows.reduce((s, r) => s + r.height, 0);
     table = {
+      firstColHeader,
       x: padX,
       y: tableTop,
       width: plotW,
@@ -965,6 +1082,9 @@ function buildBitfieldRenderPlan(doc, options) {
   }
   return {
     annotationMode,
+    scaleMode,
+    topLabelMode,
+    hasCustomWidths,
     totalWidth,
     padX,
     plotW,
@@ -989,6 +1109,7 @@ function buildBitfieldExportSvg(doc, options) {
     bg: "#141820",
     stroke: "#dfe5ee",
     tick: "#8592a6",
+    varTick: "#2dd4bf",
     text: "#f3f6fa",
     muted: "#9aa6b8",
     attr: "#7eb6ff",
@@ -1006,6 +1127,7 @@ function buildBitfieldExportSvg(doc, options) {
     bg: "#ffffff",
     stroke: "#000000",
     tick: "#556070",
+    varTick: "#0f766e",
     text: "#111111",
     muted: "#4b5563",
     attr: "#0041c4",
@@ -1020,54 +1142,79 @@ function buildBitfieldExportSvg(doc, options) {
     tblDesc: "#475569",
     tblSwatchBorder: "#475569"
   }, parts = [];
-  parts.push(
+  if (parts.push(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${totalWidth}" height="${fmt(totalHeight)}" viewBox="0 0 ${totalWidth} ${fmt(totalHeight)}">`
   ), parts.push("<defs>"), parts.push(
     `<pattern id="bf-rsvd-hatch" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="${pal.rsvdFill}" /><line x1="0" y1="0" x2="0" y2="6" stroke="${pal.rsvdHatch}" stroke-width="0.7" /></pattern>`
   ), parts.push("</defs>"), parts.push("<style>"), parts.push(
-    `.bf-title{font:500 14px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.text}}.bf-bit{font:400 11px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${pal.tick}}.bf-name{font:400 13px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.text}}.bf-name-vert{font:500 11.5px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.text};letter-spacing:0.02em}.bf-attr{font:500 10.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${pal.attr}}.bf-note{font:400 11px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.muted}}.bf-tbl-hdr{font:600 11.5px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.tblHeaderText}}.bf-tbl-bits{font:500 11.5px "SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;fill:${pal.tblBits}}.bf-tbl-name{font:500 12px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.text}}.bf-tbl-attr{font:600 11.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${pal.attr}}.bf-tbl-attr-rsvd{font:500 11.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${pal.muted}}.bf-tbl-reset{font:400 11.5px "SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;fill:${pal.tblBits}}.bf-tbl-desc{font:400 11.5px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.tblDesc}}`
-  ), parts.push("</style>"), parts.push(`<rect width="${totalWidth}" height="${fmt(totalHeight)}" fill="${pal.bg}" />`), options.includeTitle && doc.title.trim() && (parts.push(`<text x="${plan.padX}" y="24" class="bf-title">${escapeXml(doc.title)}</text>`), parts.push(
-    `<text x="${totalWidth - plan.padX}" y="24" text-anchor="end" class="bf-bit">${doc.totalBits}-bit \xB7 WaveBench</text>`
-  ));
+    `.bf-title{font:500 14px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.text}}.bf-bit{font:400 11px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${pal.tick}}.bf-short{font:500 11px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${pal.tick}}.bf-short-var{font:600 11px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${pal.varTick}}.bf-name{font:400 13px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.text}}.bf-name-vert{font:500 11.5px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.text};letter-spacing:0.02em}.bf-attr{font:500 10.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${pal.attr}}.bf-note{font:400 11px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.muted}}.bf-tbl-hdr{font:600 11.5px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.tblHeaderText}}.bf-tbl-bits{font:500 11.5px "SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;fill:${pal.tblBits}}.bf-tbl-name{font:500 12px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.text}}.bf-tbl-attr{font:600 11.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${pal.attr}}.bf-tbl-attr-rsvd{font:500 11.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${pal.muted}}.bf-tbl-reset{font:400 11.5px "SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;fill:${pal.tblBits}}.bf-tbl-desc{font:400 11.5px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.tblDesc}}`
+  ), parts.push("</style>"), parts.push(`<rect width="${totalWidth}" height="${fmt(totalHeight)}" fill="${pal.bg}" />`), options.includeTitle && doc.title.trim()) {
+    parts.push(`<text x="${plan.padX}" y="24" class="bf-title">${escapeXml(doc.title)}</text>`);
+    let rightMeta = plan.scaleMode === "free" ? "WaveBench" : `${doc.totalBits}-bit \xB7 WaveBench`;
+    parts.push(`<text x="${totalWidth - plan.padX}" y="24" text-anchor="end" class="bf-bit">${rightMeta}</text>`);
+  }
   for (let lane of plan.lanes) {
     for (let c of lane.cells) {
-      let { cell, x, w, cx, boxY, boxH, rawName, labelMode, labelFontSize } = c, fill = cell.field.reserved ? "url(#bf-rsvd-hatch)" : getBitfieldFill(cell.field.color, options.theme);
-      if (cell.field.bits === 1)
-        parts.push(`<text x="${fmt(cx)}" y="${fmt(boxY - 6)}" text-anchor="middle" class="bf-bit">${cell.msb}</text>`);
-      else {
-        let inset = Math.min(plan.bitW / 2, 12);
-        parts.push(`<text x="${fmt(x + inset)}" y="${fmt(boxY - 6)}" text-anchor="middle" class="bf-bit">${cell.msb}</text>`), parts.push(`<text x="${fmt(x + w - inset)}" y="${fmt(boxY - 6)}" text-anchor="middle" class="bf-bit">${cell.lsb}</text>`);
-      }
-      parts.push(
-        `<rect x="${fmt(x)}" y="${fmt(boxY)}" width="${fmt(w)}" height="${fmt(boxH)}" fill="${fill}" stroke="${pal.stroke}" stroke-width="1.15" />`
-      );
-      for (let b = 1; b < cell.field.bits; b += 1) {
-        let tx = x + b * plan.bitW;
+      let { cell, x, w, cx, boxY, boxH, rawName, labelMode, labelFontSize, topLabel, variable, showBitTicks, textColor } = c, fill = cell.field.reserved ? "url(#bf-rsvd-hatch)" : getBitfieldFill(cell.field.color, options.theme);
+      if (plan.topLabelMode === "bits")
+        if (cell.field.bits === 1)
+          parts.push(`<text x="${fmt(cx)}" y="${fmt(boxY - 6)}" text-anchor="middle" class="bf-bit">${cell.msb}</text>`);
+        else {
+          let inset = Math.min(w / 2, Math.min(plan.bitW / 2, 12));
+          parts.push(`<text x="${fmt(x + inset)}" y="${fmt(boxY - 6)}" text-anchor="middle" class="bf-bit">${cell.msb}</text>`), parts.push(`<text x="${fmt(x + w - inset)}" y="${fmt(boxY - 6)}" text-anchor="middle" class="bf-bit">${cell.lsb}</text>`);
+        }
+      else if (plan.topLabelMode === "length" && topLabel) {
+        let labelY = variable ? boxY - 12 : boxY - 7;
         parts.push(
-          `<line x1="${fmt(tx)}" y1="${fmt(boxY)}" x2="${fmt(tx)}" y2="${fmt(boxY + 4)}" stroke="${pal.stroke}" stroke-width="0.7" stroke-opacity="0.45" />`
-        ), parts.push(
-          `<line x1="${fmt(tx)}" y1="${fmt(boxY + boxH - 4)}" x2="${fmt(tx)}" y2="${fmt(boxY + boxH)}" stroke="${pal.stroke}" stroke-width="0.7" stroke-opacity="0.45" />`
+          `<text x="${fmt(cx)}" y="${fmt(labelY)}" text-anchor="middle" class="${variable ? "bf-short-var" : "bf-short"}">${escapeXml(topLabel)}</text>`
         );
       }
+      if (variable) {
+        let gapHalf = Math.min(6, w * 0.12), gx1 = cx - gapHalf, gx2 = cx + gapHalf, by2 = boxY + boxH;
+        parts.push(`<rect x="${fmt(x)}" y="${fmt(boxY)}" width="${fmt(w)}" height="${fmt(boxH)}" fill="${fill}" stroke="none" />`), parts.push(
+          `<path d="M ${fmt(x)} ${fmt(boxY)} H ${fmt(gx1)} M ${fmt(gx2)} ${fmt(boxY)} H ${fmt(x + w)} V ${fmt(by2)} H ${fmt(gx2)} M ${fmt(gx1)} ${fmt(by2)} H ${fmt(x)} Z" fill="none" stroke="${pal.stroke}" stroke-width="1.15" />`
+        );
+        for (let edgeY of [boxY, by2])
+          for (let bx of [gx1 + 1, gx2 + 1])
+            parts.push(
+              `<path d="M ${fmt(bx + 1)} ${fmt(edgeY - 5)} C ${fmt(bx - 3)} ${fmt(edgeY - 2)}, ${fmt(bx + 1)} ${fmt(edgeY + 2)}, ${fmt(bx - 3)} ${fmt(edgeY + 5)}" fill="none" stroke="${pal.stroke}" stroke-width="1.15" stroke-linecap="round" />`
+            );
+      } else
+        parts.push(
+          `<rect x="${fmt(x)}" y="${fmt(boxY)}" width="${fmt(w)}" height="${fmt(boxH)}" fill="${fill}" stroke="${pal.stroke}" stroke-width="1.15" />`
+        );
+      if (showBitTicks)
+        for (let b = 1; b < cell.field.bits; b += 1) {
+          let tx = x + b * plan.bitW;
+          parts.push(
+            `<line x1="${fmt(tx)}" y1="${fmt(boxY)}" x2="${fmt(tx)}" y2="${fmt(boxY + 4)}" stroke="${pal.stroke}" stroke-width="0.7" stroke-opacity="0.45" />`
+          ), parts.push(
+            `<line x1="${fmt(tx)}" y1="${fmt(boxY + boxH - 4)}" x2="${fmt(tx)}" y2="${fmt(boxY + boxH)}" stroke="${pal.stroke}" stroke-width="0.7" stroke-opacity="0.45" />`
+          );
+        }
+      let colorFillAttr = textColor ? ` fill="${textColor}"` : "", buildStyle = (defaultSize) => {
+        let decls = [];
+        return labelFontSize !== defaultSize && decls.push(`font-size:${fmt(labelFontSize)}px`), textColor && decls.push(`fill:${textColor}`), decls.length ? ` style="${decls.join(";")}"` : "";
+      };
       if (labelMode === "binary") {
-        let fontAttr = labelFontSize !== 13 ? ` style="font-size:${fmt(labelFontSize)}px"` : "";
+        let attrs = `${colorFillAttr}${buildStyle(13)}`;
         for (let b = 0; b < rawName.length; b += 1)
           parts.push(
-            `<text x="${fmt(x + (b + 0.5) * plan.bitW)}" y="${fmt(boxY + boxH / 2)}" text-anchor="middle" dominant-baseline="central" class="bf-name"${fontAttr}>${escapeXml(rawName[b])}</text>`
+            `<text x="${fmt(x + (b + 0.5) * plan.bitW)}" y="${fmt(boxY + boxH / 2)}" text-anchor="middle" dominant-baseline="central" class="bf-name"${attrs}>${escapeXml(rawName[b])}</text>`
           );
       } else if (labelMode === "horizontal" && rawName) {
-        let clipId = `bf-clip-${cell.index}`, fontAttr = labelFontSize !== 13 ? ` style="font-size:${fmt(labelFontSize)}px"` : "";
+        let clipId = `bf-clip-${cell.index}`, attrs = `${colorFillAttr}${buildStyle(13)}`;
         parts.push(
           `<clipPath id="${clipId}"><rect x="${fmt(x + 2)}" y="${fmt(boxY + 2)}" width="${fmt(Math.max(0, w - 4))}" height="${fmt(boxH - 4)}" /></clipPath>`
         ), parts.push(
-          `<text x="${fmt(cx)}" y="${fmt(boxY + boxH / 2)}" text-anchor="middle" dominant-baseline="central" class="bf-name"${fontAttr} clip-path="url(#${clipId})">${escapeXml(rawName)}</text>`
+          `<text x="${fmt(cx)}" y="${fmt(boxY + boxH / 2)}" text-anchor="middle" dominant-baseline="central" class="bf-name"${attrs} clip-path="url(#${clipId})">${escapeXml(rawName)}</text>`
         );
       } else if (labelMode === "vertical" && rawName) {
-        let clipId = `bf-clip-${cell.index}`, cy = boxY + boxH / 2, fontAttr = labelFontSize !== 11.5 ? ` style="font-size:${fmt(labelFontSize)}px"` : "";
+        let clipId = `bf-clip-${cell.index}`, cy = boxY + boxH / 2, attrs = `${colorFillAttr}${buildStyle(11.5)}`;
         parts.push(
           `<clipPath id="${clipId}"><rect x="${fmt(x + 1.5)}" y="${fmt(boxY + 2)}" width="${fmt(Math.max(0, w - 3))}" height="${fmt(boxH - 4)}" /></clipPath>`
         ), parts.push(
-          `<g clip-path="url(#${clipId})"><text x="${fmt(cx)}" y="${fmt(cy)}" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 ${fmt(cx)} ${fmt(cy)})" class="bf-name-vert"${fontAttr}>${escapeXml(rawName)}</text></g>`
+          `<g clip-path="url(#${clipId})"><text x="${fmt(cx)}" y="${fmt(cy)}" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 ${fmt(cx)} ${fmt(cy)})" class="bf-name-vert"${attrs}>${escapeXml(rawName)}</text></g>`
         );
       }
     }
@@ -1091,7 +1238,7 @@ function buildBitfieldExportSvg(doc, options) {
     let t = plan.table, cols = t.columns, xEnd = t.x + t.width;
     parts.push(`<rect x="${fmt(t.x)}" y="${fmt(t.y)}" width="${fmt(t.width)}" height="${fmt(t.headerHeight)}" fill="${pal.tblHeaderBg}" />`), parts.push(`<line x1="${fmt(t.x)}" y1="${fmt(t.y)}" x2="${fmt(xEnd)}" y2="${fmt(t.y)}" stroke="${pal.tblBorder}" stroke-width="1" />`), parts.push(`<line x1="${fmt(t.x)}" y1="${fmt(t.y + t.headerHeight)}" x2="${fmt(xEnd)}" y2="${fmt(t.y + t.headerHeight)}" stroke="${pal.tblBorder}" stroke-width="1" />`);
     let hdrCy = t.y + t.headerHeight / 2;
-    parts.push(`<text x="${fmt(cols.bitsX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">Bits</text>`), parts.push(`<text x="${fmt(cols.fieldSwatchX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">Field</text>`), cols.showAttrCols && (parts.push(`<text x="${fmt(cols.accessX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">Access</text>`), parts.push(`<text x="${fmt(cols.resetX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">Reset</text>`)), parts.push(`<text x="${fmt(cols.descX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">Description</text>`), t.rows.forEach((row, rIdx) => {
+    parts.push(`<text x="${fmt(cols.bitsX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">${t.firstColHeader}</text>`), parts.push(`<text x="${fmt(cols.fieldSwatchX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">Field</text>`), cols.showAttrCols && (parts.push(`<text x="${fmt(cols.accessX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">Access</text>`), parts.push(`<text x="${fmt(cols.resetX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">Reset</text>`)), parts.push(`<text x="${fmt(cols.descX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">Description</text>`), t.rows.forEach((row, rIdx) => {
       let swatchFill = row.reserved ? "url(#bf-rsvd-hatch)" : getBitfieldFill(row.color, options.theme), firstLineCy = row.height <= 30 ? row.y + row.height / 2 : row.y + 14, dividerColor = rIdx === t.rows.length - 1 ? pal.tblBorder : pal.tblDivider;
       parts.push(`<text x="${fmt(cols.bitsX)}" y="${fmt(firstLineCy)}" dominant-baseline="central" class="bf-tbl-bits">${escapeXml(row.rangeText)}</text>`), parts.push(
         `<rect x="${fmt(cols.fieldSwatchX)}" y="${fmt(firstLineCy - 5)}" width="10" height="10" rx="2" fill="${swatchFill}" stroke="${pal.tblSwatchBorder}" stroke-width="0.8" />`
@@ -1862,11 +2009,11 @@ function buildExportSvg(doc, options) {
 }
 
 // src/model/normalize.ts
-var VALID_UNITS = new Set(TIME_UNITS.map((u) => u.value)), VALID_HEX3 = /^#[0-9a-f]{6}$/i;
+var VALID_UNITS = new Set(TIME_UNITS.map((u) => u.value)), VALID_HEX4 = /^#[0-9a-f]{6}$/i;
 function normalizeExactHexColor(value) {
   if (typeof value != "string") return;
   let trimmed = value.trim();
-  return VALID_HEX3.test(trimmed) ? trimmed.toLowerCase() : void 0;
+  return VALID_HEX4.test(trimmed) ? trimmed.toLowerCase() : void 0;
 }
 function normalizeUnit(value) {
   return typeof value == "string" && VALID_UNITS.has(value) ? value : "ns";
@@ -2170,22 +2317,32 @@ async function handleCreateBitfieldDiagram(args) {
   let rawFields = args.fields;
   if (!Array.isArray(rawFields) || rawFields.length === 0)
     throw new Error("`fields` must be a non-empty array of bitfield definitions.");
-  let totalBits = typeof args.totalBits == "number" && Number.isInteger(args.totalBits) && args.totalBits >= 4 && args.totalBits <= 128 ? args.totalBits : 32, lanes = typeof args.lanes == "number" && Number.isInteger(args.lanes) && args.lanes >= 1 && args.lanes <= 4 ? args.lanes : totalBits >= 64 ? 2 : 1, fields = rawFields.map((f, idx) => ({
-    id: typeof f.id == "string" && f.id.trim() ? f.id.trim() : `bf-${idx + 1}`,
-    bits: typeof f.bits == "number" && Number.isInteger(f.bits) && f.bits >= 1 ? f.bits : 1,
-    name: typeof f.name == "string" ? f.name : "",
-    attr: typeof f.attr == "string" ? f.attr : "",
-    reset: typeof f.reset == "string" ? f.reset : "",
-    note: typeof f.note == "string" ? f.note : "",
-    color: normalizeBitfieldColor(f.color),
-    reserved: f.reserved === !0 ? !0 : void 0
-  })), doc = normalizeBitfieldDocument({
+  let totalBits = typeof args.totalBits == "number" && Number.isInteger(args.totalBits) && args.totalBits >= 4 && args.totalBits <= 128 ? args.totalBits : 32, lanes = typeof args.lanes == "number" && Number.isInteger(args.lanes) && args.lanes >= 1 && args.lanes <= 4 ? args.lanes : totalBits >= 64 ? 2 : 1, fields = rawFields.map((f, idx) => {
+    let textColor = resolveOptionalColor(f.textColor), lengthLabel = typeof f.lengthLabel == "string" && f.lengthLabel.trim() ? f.lengthLabel.trim() : void 0, widthWeight = typeof f.widthWeight == "number" && Number.isFinite(f.widthWeight) && f.widthWeight > 0 ? f.widthWeight : void 0;
+    return {
+      id: typeof f.id == "string" && f.id.trim() ? f.id.trim() : `bf-${idx + 1}`,
+      bits: typeof f.bits == "number" && Number.isInteger(f.bits) && f.bits >= 1 ? f.bits : 1,
+      name: typeof f.name == "string" ? f.name : "",
+      attr: typeof f.attr == "string" ? f.attr : "",
+      reset: typeof f.reset == "string" ? f.reset : "",
+      note: typeof f.note == "string" ? f.note : "",
+      color: normalizeBitfieldColor(f.color),
+      reserved: f.reserved === !0 ? !0 : void 0,
+      ...lengthLabel !== void 0 ? { lengthLabel } : {},
+      ...f.variable === !0 ? { variable: !0 } : {},
+      ...widthWeight !== void 0 ? { widthWeight } : {},
+      ...textColor ? { textColor } : {}
+    };
+  }), fieldTextColor = resolveOptionalColor(args.fieldTextColor), scaleMode = args.scaleMode === "free" ? "free" : "proportional", topLabelMode = args.topLabelMode === "bits" || args.topLabelMode === "length" || args.topLabelMode === "none" ? args.topLabelMode : scaleMode === "free" ? "length" : "bits", doc = normalizeBitfieldDocument({
     title: typeof args.title == "string" && args.title.trim() ? args.title.trim() : "Register Bitfield",
     totalBits,
     lanes,
     msbLeft: args.msbLeft !== !1,
     showAttrRow: args.showAttrRow !== !1,
     annotationMode: args.annotationMode === "table" ? "table" : "callout",
+    scaleMode,
+    topLabelMode,
+    ...fieldTextColor ? { fieldTextColor } : {},
     fields
   });
   if (!doc) throw new Error("Failed to normalize bitfield document.");
@@ -2206,6 +2363,8 @@ async function handleCreateBitfieldDiagram(args) {
     usedBits: layout.usedBits,
     overflow: layout.overflow,
     annotationMode: doc.annotationMode,
+    scaleMode: doc.scaleMode,
+    topLabelMode: doc.topLabelMode,
     fields: layout.cells.map((c) => ({
       name: c.field.name || (c.field.reserved ? "Reserved" : ""),
       range: c.msb === c.lsb ? `[${c.msb}]` : `[${c.msb}:${c.lsb}]`,
@@ -2331,7 +2490,7 @@ async function handleValidateJson(args) {
 }
 
 // mcp/server.mjs
-var __dirname = dirname2(fileURLToPath(import.meta.url)), BUNDLED_VERSION = "0.8.2";
+var __dirname = dirname2(fileURLToPath(import.meta.url)), BUNDLED_VERSION = "0.8.3";
 async function loadServerVersion() {
   if (BUNDLED_VERSION) return BUNDLED_VERSION;
   try {
@@ -2503,6 +2662,9 @@ var SERVER_VERSION = await loadServerVersion(), TOOLS = [
         msbLeft: { type: "boolean", description: "True for standard MSB..LSB left-to-right (default true)." },
         showAttrRow: { type: "boolean", description: "Show RW/RO and reset value row below boxes (default true)." },
         annotationMode: { type: "string", enum: ["callout", "table"], description: 'Bitfield layout mode: "callout" (default, smart vertical labels + anti-overlap staggered leaders) or "table" (clean boxes + Datasheet field table below).' },
+        scaleMode: { type: "string", enum: ["proportional", "free"], description: '"proportional" (strict bit widths, default) or "free" (readability-weighted packet/frame widths).' },
+        topLabelMode: { type: "string", enum: ["bits", "length", "none"], description: 'Top label style: "bits" (pure bit indices), "length" (minimal short length tags like 1b/1B/N B), or "none" (blank top).' },
+        fieldTextColor: { type: "string", description: "Optional global default font color for box labels (named color or #rrggbb)." },
         fields: {
           type: "array",
           description: "Ordered list of bitfields from MSB to LSB (when msbLeft=true).",
@@ -2516,7 +2678,11 @@ var SERVER_VERSION = await loadServerVersion(), TOOLS = [
               reset: { type: "string", description: "Reset value (e.g. 0x00, 1'b0)." },
               note: { type: "string", description: "Description text below the box (supports \\n newlines)." },
               color: { type: "string", enum: ["white", "cyan", "rose", "blue", "green", "yellow", "purple"] },
-              reserved: { type: "boolean", description: "Draw hatched Reserved field." }
+              reserved: { type: "boolean", description: "Draw hatched Reserved field." },
+              lengthLabel: { type: "string", description: 'Optional short custom length label (e.g. "1b", "7b", "N B").' },
+              variable: { type: "boolean", description: "Draw double S-wave variable-length break ticks (//) on top & bottom borders." },
+              widthWeight: { type: "number", description: "Optional positive visual width weight (does not alter bit counts)." },
+              textColor: { type: "string", description: "Optional per-field font color override for the box label (named color or #rrggbb)." }
             }
           }
         },

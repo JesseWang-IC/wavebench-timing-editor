@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   computeBitfieldLayout,
+  formatBitfieldLengthShort,
   getBitfieldFill,
   type BitfieldDocument,
 } from '../model/bitfield.ts';
@@ -65,7 +66,12 @@ export default function BitfieldList({
       <div className="wb-signal-scroll">
         {filtered.map((cell) => {
           const isSelected = cell.field.id === selectedFieldId;
-          const rangeText = cell.msb === cell.lsb ? `[${cell.msb}]` : `[${cell.msb}:${cell.lsb}]`;
+          const isLengthTag = doc.scaleMode === 'free' || doc.topLabelMode === 'length';
+          const rangeText = isLengthTag
+            ? formatBitfieldLengthShort(cell.field)
+            : cell.msb === cell.lsb
+              ? `[${cell.msb}]`
+              : `[${cell.msb}:${cell.lsb}]`;
           return (
             <div
               key={cell.field.id}
