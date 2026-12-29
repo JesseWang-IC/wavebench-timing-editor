@@ -430,11 +430,17 @@ export default function App() {
         return;
       }
       if (event.key === 'Escape') {
+        const hadOverlay = Boolean(cellPopover || libraryOpen || exportOpen || hintsOpen);
+        const hadNonSelectTool = tool !== 'select';
         setCellPopover(null);
         setLibraryOpen(false);
         setExportOpen(false);
         setHintsOpen(false);
         setTool('select');
+        if (!isTyping && !hadOverlay && !hadNonSelectTool) {
+          setSelectedFieldId(null);
+          setSelection(null);
+        }
         return;
       }
       if (isTyping || event.isComposing || event.ctrlKey || event.metaKey || event.altKey
@@ -520,7 +526,7 @@ export default function App() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [handleUndo, handleRedo, handleZoomFit, handleArtboardZoomStep, activeTimingDoc, selection, updateActiveTiming,
+  }, [handleUndo, handleRedo, handleZoomFit, handleArtboardZoomStep, activeTimingDoc, selection, tool, updateActiveTiming,
     duration, changeView, backView, libraryOpen, hintsOpen, exportOpen, cellPopover]);
 
   // ==================== TIMING HANDLERS ====================
@@ -1366,7 +1372,7 @@ export default function App() {
               tabs: [...prev.tabs, { id, kind: 'bitfield', doc: structuredClone(nextDoc) }],
               activeTabId: id,
             }));
-            setSelectedFieldId(nextDoc.fields[0]?.id ?? null);
+            setSelectedFieldId(null);
             notify(`已在新标签打开「${name}」`);
           }}
           onSaveSnapshot={handleSaveSnapshot}

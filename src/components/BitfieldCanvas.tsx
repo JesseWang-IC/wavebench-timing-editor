@@ -13,7 +13,7 @@ type Props = {
   artboardZoom: number;
   selectedFieldId: string | null;
   showGrid: boolean;
-  onSelectField: (id: string) => void;
+  onSelectField: (id: string | null) => void;
   onAddField: (reserved?: boolean) => void;
   onUpdateTitle: (title: string) => void;
   onUpdateDoc: (patch: Partial<BitfieldDocument>, live?: boolean) => void;
@@ -117,6 +117,9 @@ export default function BitfieldCanvas({
       ref={viewportRef}
       className={`wb-canvas-viewport ${showGrid ? '' : 'no-desk-grid'}`}
       onWheel={handleWheel}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onSelectField(null);
+      }}
     >
       <div
         className="wb-artboard"
@@ -230,7 +233,12 @@ export default function BitfieldCanvas({
             </pattern>
           </defs>
 
-          <rect width={VIEWBOX_WIDTH} height={plan.totalHeight} className="wb-svg-bg" />
+          <rect
+            width={VIEWBOX_WIDTH}
+            height={plan.totalHeight}
+            className="wb-svg-bg"
+            onClick={() => onSelectField(null)}
+          />
 
           {plan.lanes.map((lane) => (
             <g key={`lane-${lane.laneIndex}`}>
@@ -258,7 +266,10 @@ export default function BitfieldCanvas({
                   <g
                     key={cell.field.id}
                     className={`wb-bf-cell ${isSelected ? 'is-selected' : ''}`}
-                    onClick={() => onSelectField(cell.field.id)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelectField(cell.field.id);
+                    }}
                   >
                     {topLabelMode === 'bits' &&
                       topBitLabels.map((lbl, lIdx) => (
@@ -455,7 +466,10 @@ export default function BitfieldCanvas({
                   <g
                     key={`co-${co.fieldId}`}
                     className="wb-bf-cell"
-                    onClick={() => onSelectField(co.fieldId)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelectField(co.fieldId);
+                    }}
                   >
                     {co.hasLeader && (
                       <g pointerEvents="none">
@@ -523,7 +537,10 @@ export default function BitfieldCanvas({
                     <g
                       key={`tr-${row.fieldId}`}
                       className={`wb-bf-table-row ${isSelected ? 'is-selected' : ''}`}
-                      onClick={() => onSelectField(row.fieldId)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectField(row.fieldId);
+                      }}
                     >
                       <rect x={t.x} y={row.y} width={t.width} height={row.height} className="wb-bf-table-row-bg" />
                       <text x={cols.bitsX} y={firstLineCy} dominantBaseline="central" className="wb-bf-table-bits">

@@ -778,7 +778,14 @@ export default function TimingCanvas({
         </div>
       )}
 
-      <div ref={viewportRef} className={`wb-canvas-viewport ${showGrid ? '' : 'no-desk-grid'}`} onScroll={() => setClockTarget(null)}>
+      <div
+        ref={viewportRef}
+        className={`wb-canvas-viewport ${showGrid ? '' : 'no-desk-grid'}`}
+        onScroll={() => setClockTarget(null)}
+        onClick={(e) => {
+          if (e.target === e.currentTarget && tool === 'select') onSelect(null);
+        }}
+      >
         <div
           className="wb-artboard"
           style={{
@@ -833,7 +840,14 @@ export default function TimingCanvas({
               </clipPath>
             </defs>
 
-          <rect width={VIEWBOX_WIDTH} height={svgHeight} className="wb-svg-bg" />
+          <rect
+            width={VIEWBOX_WIDTH}
+            height={svgHeight}
+            className="wb-svg-bg"
+            onClick={() => {
+              if (tool === 'select') onSelect(null);
+            }}
+          />
 
           {/* Time ticks & grid */}
           {ticks.map((tick) => {

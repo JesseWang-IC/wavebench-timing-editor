@@ -14,6 +14,7 @@
   - Added **Bold (`B`)** and **Italic (`I`)** toggles beside every font-color picker (timing signal names, bitfield box labels, and `RO / RW` access attributes), preserving exact `#rrggbb` and styles across canvas, JSON, SVG/PNG export, and MCP.
   - Added global box text orientation control (**`自动` / `统一横排` / `统一竖排`**, `textOrientation`) and improved `'auto'` horizontal shrinking tolerance before rotating `-90°`.
   - Fixed top bit-number (`msb` / `lsb`) overlap across dividers on large/multi-digit fields (e.g., `122 | 121`, `15 | 14`, `5 | 4`) with edge-aligned padding and adaptive font sizing, and prevented Bitfield header controls from clipping the right card edge.
+  - Unified all 5 Bitfield table data columns to the same sans-serif font (`11.5px` regular, `tabular-nums` for `Bits`/`Reset`), and enabled click-blank / `Esc` deselection on both Bitfield and Timing canvases.
 
 ## v0.8.2 — 2026-12-29
 

@@ -94,11 +94,11 @@ export function buildBitfieldExportSvg(doc: BitfieldDocument, options: BitfieldE
       + `.bf-attr{font:500 10.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${pal.attr}}`
       + `.bf-note{font:400 11px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.muted}}`
       + `.bf-tbl-hdr{font:600 11.5px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.tblHeaderText}}`
-      + `.bf-tbl-bits{font:500 11.5px "SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;fill:${pal.tblBits}}`
-      + `.bf-tbl-name{font:500 12px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.text}}`
-      + `.bf-tbl-attr{font:600 11.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${pal.attr}}`
-      + `.bf-tbl-attr-rsvd{font:500 11.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${pal.muted}}`
-      + `.bf-tbl-reset{font:400 11.5px "SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;fill:${pal.tblBits}}`
+      + `.bf-tbl-bits{font:400 11.5px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;font-variant-numeric:tabular-nums;fill:${pal.tblBits}}`
+      + `.bf-tbl-name{font:400 11.5px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.text}}`
+      + `.bf-tbl-attr{font:400 11.5px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.attr}}`
+      + `.bf-tbl-attr-rsvd{font:400 11.5px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.muted}}`
+      + `.bf-tbl-reset{font:400 11.5px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;font-variant-numeric:tabular-nums;fill:${pal.tblBits}}`
       + `.bf-tbl-desc{font:400 11.5px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.tblDesc}}`,
   );
   parts.push(`</style>`);
