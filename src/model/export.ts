@@ -162,7 +162,9 @@ export function buildExportSvg(doc: DiagramDocument, options: ExportOptions): st
     const rowMidY = rowTop + 28;
 
     parts.push(`<line x1="12" y1="${rowTop + ROW_HEIGHT}" x2="${totalWidth - RIGHT_PAD}" y2="${rowTop + ROW_HEIGHT}" stroke="${palette.rowSep}" stroke-width="1" />`);
-    parts.push(`<text x="${plotLeft - 14}" y="${rowMidY}" text-anchor="end" dominant-baseline="central" class="wb-name">${escapeXml(signal.name)}</text>`);
+    const nameFill = signal.nameColor ?? doc.signalNameColor;
+    const nameFillAttr = nameFill ? ` fill="${nameFill}" style="fill:${nameFill}"` : '';
+    parts.push(`<text x="${plotLeft - 14}" y="${rowMidY}" text-anchor="end" dominant-baseline="central" class="wb-name"${nameFillAttr}>${escapeXml(signal.name)}</text>`);
 
     parts.push(`<g clip-path="url(#wb-plot-clip)">`);
     if (signal.kind === 'clock') {

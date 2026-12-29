@@ -47,7 +47,7 @@ args = ["-y", "github:JesseWang-IC/wavebench-timing-editor"]
 
 如果电脑在**公司内网、没有安装 Node.js 或 Git、也没有管理员权限**：
 
-1. 前往 [GitHub Releases](https://github.com/JesseWang-IC/wavebench-timing-editor/releases) 下载最新 `WaveBench-v0.8.1-Windows-x64-*.zip`（非 `Offline-MCP` 后缀的标准桌面版）并**完整解压**。
+1. 前往 [GitHub Releases](https://github.com/JesseWang-IC/wavebench-timing-editor/releases) 下载最新 `WaveBench-v0.8.2-Windows-x64-*.zip`（非 `Offline-MCP` 后缀的标准桌面版）并**完整解压**。
 2. 双击解压目录里的 **`生成MCP配置.cmd`**。
 3. 脚本会自动复用压缩包内置的 `runtime/node.exe` 和 `mcp/wavebench-mcp.mjs`，在同目录生成 `wavebench-mcp-config.json` 并**自动把配置复制到剪贴板**（同时在窗口中打印 Claude Code 和 Codex 对应配置）。
 4. 将剪贴板里的 JSON 直接粘贴进 Antigravity / Cursor / Windsurf / Claude Code 的 MCP 配置文件即可，全程**零安装、完全离线可用**！
@@ -94,8 +94,8 @@ args = ["-y", "github:JesseWang-IC/wavebench-timing-editor"]
 | 工具名称 | 核心用途 |
 | :--- | :--- |
 | `wavebench_create_timing_diagram` | 创建数字时序波形图（`clock` 时钟含 `clockLevels` 门控/间歇覆写、`bit` 单比特 `0/1/X/Z` 含 `bitEdgeStyle` 直沿/斜沿、`data` 数据总线含 `span` 合并与 `X/Z`、`//` 时间省略断层、光标、`t_su`/`t_h`/`t_co` 边沿标注），可输出 `.json` 与独立矢量 `.svg`。 |
-| `wavebench_edit_timing_diagram` | 基于已有的 WaveBench 时序 `.json` 做**增量修改**（新增/删除信号、通过 `signalEdits` 修改 BIT 边沿样式或执行 CLK 合并/拆分/批量保持高低电平/恢复周期、补充标注或 `//` 断层、更新光标与时间轴参数），并可顺带重渲染 `.svg`。 |
-| `wavebench_create_bitfield_diagram` | 创建 **8 / 16 / 32 / 64-bit 寄存器 / 指令位域图**，支持多行 Lanes、MSB/LSB 方向、自动 `[msb:lsb]` 编号、固定二进制 opcode 拆分、Reserved 斜线阴影、读写属性 + 复位值及多行注释。 |
+| `wavebench_edit_timing_diagram` | 基于已有的 WaveBench 时序 `.json` 做**增量修改**（新增/删除信号、修改全局 `signalNameColor` 或通过 `signalEdits` 修改单条信号名颜色 `nameColor` / BIT 边沿样式 / CLK 合并拆分批量保持高低电平、补充标注或 `//` 断层、更新光标与时间轴参数），并可顺带重渲染 `.svg`。 |
+| `wavebench_create_bitfield_diagram` | 创建 **8 / 16 / 32 / 64-bit 寄存器 / 指令位域图**，支持多行 Lanes、MSB/LSB 方向、自动 `[msb:lsb]` 编号、窄格自动竖排、防重叠阶梯折线（`annotationMode: "callout"`，默认）与 Datasheet 下方说明表（`annotationMode: "table"`）、固定二进制 opcode 拆分、Reserved 斜线阴影、读写属性 + 复位值及多行注释。 |
 | `wavebench_render_svg` | 将任意既有 WaveBench 时序图（兼容 `v0.4`–`v0.8`）或位域图 `.json` 渲染为浅色（`light`）或暗色（`dark`）独立 `.svg`。 |
 | `wavebench_list_templates` | 列出内置 IC 模板，或直接按 `templateId` 实例化导出 `.json` / `.svg`。 |
 | `wavebench_validate_json` | 校验 WaveBench JSON 结构合法性，并自动计算返回位域图的 `[msb:lsb]` 精确位段分布，方便 AI 自检不出错。 |
@@ -216,6 +216,7 @@ args = ["-y", "github:JesseWang-IC/wavebench-timing-editor"]
   "lanes": 1,
   "msbLeft": true,
   "showAttrRow": true,
+  "annotationMode": "table",
   "fields": [
     { "bits": 1, "name": "LOCK", "attr": "RO", "reset": "0", "color": "green", "note": "1: PLL locked" },
     { "bits": 7, "name": "RSVD", "reserved": true },
@@ -274,6 +275,6 @@ args = ["-y", "github:JesseWang-IC/wavebench-timing-editor"]
 - **方式 1 首次启动较慢或报 Git 相关错误**：
   `npx -y github:...` 首次执行会从 GitHub 拉取并缓存，需本机已安装 Git 且能访问 GitHub。如果处于内网或未安装 Git/Node.js，请改用 **方式 2（Windows 离线便携版）**。
 - **需要强制拉取最新版本**：
-  清除 npx 缓存或指定版本标签，例如 `"args": ["-y", "github:JesseWang-IC/wavebench-timing-editor#v0.8.1"]`。
+  清除 npx 缓存或指定版本标签，例如 `"args": ["-y", "github:JesseWang-IC/wavebench-timing-editor#v0.8.2"]`。
 - **生成的 SVG 想继续手工编辑**：
   调用工具时同时传入 `outputJsonPath` 和 `outputSvgPath`。`.svg` 用于文档/PPT 嵌入，`.json` 用于导入 WaveBench 网页端继续可视化编辑。

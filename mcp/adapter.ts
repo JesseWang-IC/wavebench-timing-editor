@@ -64,6 +64,16 @@ function resolveColor(input: unknown, fallback: string): string {
   return fallback;
 }
 
+function resolveOptionalColor(input: unknown): string | undefined {
+  if (typeof input !== 'string') return undefined;
+  const trimmed = input.trim();
+  if (!trimmed) return undefined;
+  if (/^#[0-9a-f]{6}$/i.test(trimmed)) return trimmed.toLowerCase();
+  const named = NAMED_COLOR_MAP[trimmed.toLowerCase()];
+  if (named) return named;
+  return undefined;
+}
+
 type ShorthandCell = {
   label?: string;
   color?: string;
@@ -79,6 +89,7 @@ type ShorthandSignal = {
   high?: number;
   delay?: number;
   color?: string;
+  nameColor?: string;
   clockArrows?: Record<string, 'up' | 'down'>;
   clockLevels?: Record<string, 0 | 1>;
   bitEdgeStyle?: 'vertical' | 'slanted';
@@ -107,8 +118,9 @@ function buildSignalFromSpec(spec: ShorthandSignal, index: number, duration: num
         ? BIT_DEFAULT_COLOR
         : DATA_CELL_COLORS[index % DATA_CELL_COLORS.length].value;
   const color = kind === 'clock' ? CLOCK_COLOR : resolveColor(spec.color, defaultColor);
+  const nameColor = resolveOptionalColor(spec.nameColor);
 
-  const signal: Signal = { id, name: spec.name, kind, period, high, delay, color };
+  const signal: Signal = { id, name: spec.name, kind, period, high, delay, color, ...(nameColor ? { nameColor } : {}) };
 
   if (kind === 'clock') {
     signal.clockArrows = normalizeClockArrows(spec.clockArrows);
@@ -247,6 +259,7 @@ export async function handleCreateTimingDiagram(args: Record<string, unknown>) {
       : Math.min(duration, 0.5);
   const unit = normalizeUnit(args.unit);
   const title = typeof args.title === 'string' && args.title.trim() ? args.title.trim() : 'Timing Diagram';
+  const signalNameColor = resolveOptionalColor(args.signalNameColor);
 
   const signals = (rawSignals as ShorthandSignal[]).map((spec, idx) =>
     buildSignalFromSpec(spec, idx, duration),
@@ -271,6 +284,7 @@ export async function handleCreateTimingDiagram(args: Record<string, unknown>) {
     ...cursorState,
     annotations,
     gaps,
+    ...(signalNameColor ? { signalNameColor } : {}),
   });
   if (!doc) throw new Error('Failed to normalize timing diagram document.');
 
@@ -335,6 +349,12 @@ export async function handleEditTimingDiagram(args: Record<string, unknown>) {
       : Math.min(duration, base.snap);
   const unit = args.unit !== undefined ? normalizeUnit(args.unit) : base.unit;
   const title = typeof args.title === 'string' && args.title.trim() ? args.title.trim() : base.title;
+  const signalNameColor =
+    args.signalNameColor === ''
+      ? undefined
+      : args.signalNameColor !== undefined
+        ? resolveOptionalColor(args.signalNameColor) ?? base.signalNameColor
+        : base.signalNameColor;
 
   let signals = [...base.signals];
   if (Array.isArray(args.removeSignals) && args.removeSignals.length > 0) {
@@ -358,9 +378,20 @@ export async function handleEditTimingDiagram(args: Record<string, unknown>) {
       const idx = signals.findIndex(s => s.id === id);
       const signal = signals[idx];
       if (!signal || signal.locked) throw new Error(`Signal missing or locked: ${op.signal}`);
+      let nextSignal: Signal = signal;
+      let handled = false;
+      if (op.nameColor !== undefined) {
+        const nc = op.nameColor === '' ? undefined : resolveOptionalColor(op.nameColor);
+        nextSignal = { ...nextSignal, nameColor: nc };
+        handled = true;
+      }
       if (signal.kind === 'bit' && (op.bitEdgeStyle === 'slanted' || op.bitEdgeStyle === 'vertical')) {
-        signals[idx] = { ...signal, bitEdgeStyle: op.bitEdgeStyle };
-      } else if (signal.kind === 'clock' && ['left', 'right', 'split', 'low', 'high', 'restore', 'reset'].includes(op.action)) {
+        nextSignal = { ...nextSignal, bitEdgeStyle: op.bitEdgeStyle };
+        handled = true;
+      } else if (signal.kind === 'clock' && op.action !== undefined) {
+        if (!['left', 'right', 'split', 'low', 'high', 'restore', 'reset'].includes(op.action)) {
+          throw new Error(`Invalid clock action for ${op.signal}`);
+        }
         if (op.action !== 'reset' && (!Number.isFinite(op.at) || op.at < 0 || op.at >= duration)) {
           throw new Error('Clock edit requires at in [0, duration).');
         }
@@ -368,10 +399,13 @@ export async function handleEditTimingDiagram(args: Record<string, unknown>) {
             && (!Number.isFinite(op.until) || op.until <= op.at || op.until > duration)) {
           throw new Error('Clock range requires at < until <= duration.');
         }
-        signals[idx] = { ...signal, clockLevels: editClock(signal, duration, op.action, op.at, op.until) };
-      } else {
+        nextSignal = { ...nextSignal, clockLevels: editClock(nextSignal, duration, op.action, op.at, op.until) };
+        handled = true;
+      }
+      if (!handled) {
         throw new Error(`Invalid signal edit for ${op.signal}`);
       }
+      signals[idx] = nextSignal;
     }
   }
 
@@ -405,6 +439,7 @@ export async function handleEditTimingDiagram(args: Record<string, unknown>) {
     ...cursorState,
     annotations,
     gaps,
+    ...(signalNameColor ? { signalNameColor } : {}),
   });
   if (!updated) throw new Error('Failed to normalize updated timing diagram.');
 
@@ -473,6 +508,7 @@ export async function handleCreateBitfieldDiagram(args: Record<string, unknown>)
     lanes,
     msbLeft: args.msbLeft !== false,
     showAttrRow: args.showAttrRow !== false,
+    annotationMode: args.annotationMode === 'table' ? 'table' : 'callout',
     fields,
   });
   if (!doc) throw new Error('Failed to normalize bitfield document.');
@@ -510,6 +546,7 @@ export async function handleCreateBitfieldDiagram(args: Record<string, unknown>)
     totalBits: doc.totalBits,
     usedBits: layout.usedBits,
     overflow: layout.overflow,
+    annotationMode: doc.annotationMode,
     fields: layout.cells.map((c) => ({
       name: c.field.name || (c.field.reserved ? 'Reserved' : ''),
       range: c.msb === c.lsb ? `[${c.msb}]` : `[${c.msb}:${c.lsb}]`,

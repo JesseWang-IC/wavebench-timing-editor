@@ -9,6 +9,7 @@ import {
   subscriptSelection,
 } from '../model/data-cells.ts';
 import { BIT_LEVELS, buildBitSegments } from '../model/logic-signal.ts';
+import { SIGNAL_NAME_COLORS } from '../model/defaults.ts';
 import { formatTime } from '../model/timing-cursors.ts';
 import {
   unitLabel,
@@ -28,7 +29,8 @@ type Props = {
   onUpdateTitle: (title: string) => void;
   onUpdateDuration: (duration: number) => void;
   onUpdateSnap: (snap: number) => void;
-  onUpdateSignalMeta: (id: string, patch: Partial<Pick<Signal, 'name' | 'color' | 'locked' | 'hidden' | 'bitEdgeStyle'>>) => void;
+  onUpdateSignalNameColor: (color: string | undefined) => void;
+  onUpdateSignalMeta: (id: string, patch: Partial<Pick<Signal, 'name' | 'color' | 'nameColor' | 'locked' | 'hidden' | 'bitEdgeStyle'>>) => void;
   onUpdateSignalTiming: (id: string, patch: Partial<Pick<Signal, 'period' | 'high' | 'delay'>>) => void;
   onDeleteSignal: (id: string) => void;
   onUpdateCell: (signalId: string, segmentIndex: number, label: string, color: string, kind: DataCellKind) => void;
@@ -52,6 +54,7 @@ export default function Inspector({
   onUpdateTitle,
   onUpdateDuration,
   onUpdateSnap,
+  onUpdateSignalNameColor,
   onUpdateSignalMeta,
   onUpdateSignalTiming,
   onDeleteSignal,
@@ -151,6 +154,37 @@ export default function Inspector({
                 onCommit={onUpdateSnap}
               />
             </label>
+          </div>
+          <div className="wb-field">
+            <span>信号名默认颜色</span>
+            <div className="wb-color-row">
+              <button
+                type="button"
+                className={`wb-btn wb-btn-bordered wb-color-reset-btn ${!doc.signalNameColor ? 'is-active' : ''}`}
+                title="恢复主题默认信号名颜色"
+                onClick={() => onUpdateSignalNameColor(undefined)}
+              >
+                默认
+              </button>
+              {SIGNAL_NAME_COLORS.map((c) => (
+                <button
+                  key={c.value}
+                  type="button"
+                  className={`wb-color-dot ${doc.signalNameColor === c.value ? 'is-active' : ''}`}
+                  style={{ backgroundColor: c.value }}
+                  title={c.name}
+                  onClick={() => onUpdateSignalNameColor(c.value)}
+                />
+              ))}
+              <input
+                type="color"
+                className="wb-color-picker"
+                aria-label="自定义信号名默认颜色"
+                title="自定义颜色"
+                value={doc.signalNameColor ?? '#0041c4'}
+                onChange={(event) => onUpdateSignalNameColor(event.target.value)}
+              />
+            </div>
           </div>
         </section>
 
@@ -463,6 +497,41 @@ export default function Inspector({
                 onChange={(event) => onUpdateSignalMeta(selectedSignal.id, { name: event.target.value })}
               />
             </label>
+
+            <div className="wb-field">
+              <span>名称颜色（单行覆盖）</span>
+              <div className="wb-color-row">
+                <button
+                  type="button"
+                  className={`wb-btn wb-btn-bordered wb-color-reset-btn ${!selectedSignal.nameColor ? 'is-active' : ''}`}
+                  disabled={selectedSignal.locked}
+                  title="跟随全局默认颜色"
+                  onClick={() => onUpdateSignalMeta(selectedSignal.id, { nameColor: undefined })}
+                >
+                  跟随全局
+                </button>
+                {SIGNAL_NAME_COLORS.map((c) => (
+                  <button
+                    key={c.value}
+                    type="button"
+                    className={`wb-color-dot ${selectedSignal.nameColor === c.value ? 'is-active' : ''}`}
+                    style={{ backgroundColor: c.value }}
+                    disabled={selectedSignal.locked}
+                    title={c.name}
+                    onClick={() => onUpdateSignalMeta(selectedSignal.id, { nameColor: c.value })}
+                  />
+                ))}
+                <input
+                  type="color"
+                  className="wb-color-picker"
+                  aria-label="自定义信号名称颜色"
+                  title="自定义颜色"
+                  disabled={selectedSignal.locked}
+                  value={selectedSignal.nameColor ?? doc.signalNameColor ?? '#0041c4'}
+                  onChange={(event) => onUpdateSignalMeta(selectedSignal.id, { nameColor: event.target.value })}
+                />
+              </div>
+            </div>
 
             <label className="wb-checkbox">
               <input

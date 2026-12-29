@@ -1,8 +1,8 @@
 import {
-  computeBitfieldLayout,
   getBitfieldFill,
   type BitfieldDocument,
 } from './bitfield.ts';
+import { buildBitfieldRenderPlan } from './bitfield-layout.ts';
 import type { ThemeMode } from './types.ts';
 
 export type BitfieldExportOptions = {
@@ -20,30 +20,17 @@ function escapeXml(value: string): string {
     .replaceAll("'", '&#39;');
 }
 
+function fmt(n: number): string {
+  return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, '');
+}
+
 export function buildBitfieldExportSvg(doc: BitfieldDocument, options: BitfieldExportOptions): string {
-  const layout = computeBitfieldLayout(doc);
   const totalWidth = Math.max(760, options.width ?? 960);
-  const padX = 28;
-  const plotW = totalWidth - padX * 2;
-  const lanes = Math.max(1, doc.lanes);
-  const bitW = plotW / Math.max(1, layout.bitsPerLane);
-  const boxH = 40;
   const titleH = options.includeTitle && doc.title.trim() ? 38 : 12;
-
-  // Measure max note lines per lane so spacing never overlaps
-  const laneHeights = Array.from({ length: lanes }, (_, laneIdx) => {
-    const laneCells = layout.cells.filter((c) => c.laneIndex === laneIdx);
-    const maxNoteLines = laneCells.reduce((max, c) => {
-      const lines = (c.field.note ?? '').split('\n').filter((l) => l.trim().length > 0).length;
-      return Math.max(max, lines);
-    }, 0);
-    const attrH = doc.showAttrRow ? 18 : 0;
-    const notesH = maxNoteLines > 0 ? maxNoteLines * 15 + 8 : 6;
-    return 24 + boxH + attrH + notesH + 14;
-  });
-
-  const totalHeight = titleH + laneHeights.reduce((a, b) => a + b, 0) + 12;
+  const plan = buildBitfieldRenderPlan(doc, { width: totalWidth, topOffset: titleH });
+  const totalHeight = plan.totalHeight;
   const isDark = options.theme === 'dark';
+
   const pal = isDark
     ? {
         bg: '#141820',
@@ -52,8 +39,16 @@ export function buildBitfieldExportSvg(doc: BitfieldDocument, options: BitfieldE
         text: '#f3f6fa',
         muted: '#9aa6b8',
         attr: '#7eb6ff',
+        leader: '#64748b',
         rsvdFill: '#1b212c',
         rsvdHatch: 'rgba(255,255,255,0.35)',
+        tblHeaderBg: '#1a202b',
+        tblBorder: '#354157',
+        tblDivider: '#232b3a',
+        tblHeaderText: '#aab5c6',
+        tblBits: '#cbd5e1',
+        tblDesc: '#9aa6b8',
+        tblSwatchBorder: '#64748b',
       }
     : {
         bg: '#ffffff',
@@ -62,13 +57,21 @@ export function buildBitfieldExportSvg(doc: BitfieldDocument, options: BitfieldE
         text: '#111111',
         muted: '#4b5563',
         attr: '#0041c4',
+        leader: '#64748b',
         rsvdFill: '#f5f6f8',
         rsvdHatch: 'rgba(0,0,0,0.35)',
+        tblHeaderBg: '#f8fafc',
+        tblBorder: '#cbd5e1',
+        tblDivider: '#eef2f6',
+        tblHeaderText: '#475569',
+        tblBits: '#334155',
+        tblDesc: '#475569',
+        tblSwatchBorder: '#475569',
       };
 
   const parts: string[] = [];
   parts.push(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${totalWidth}" height="${totalHeight}" viewBox="0 0 ${totalWidth} ${totalHeight}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${totalWidth}" height="${fmt(totalHeight)}" viewBox="0 0 ${totalWidth} ${fmt(totalHeight)}">`,
   );
   parts.push(`<defs>`);
   parts.push(
@@ -83,89 +86,171 @@ export function buildBitfieldExportSvg(doc: BitfieldDocument, options: BitfieldE
     `.bf-title{font:500 14px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.text}}`
       + `.bf-bit{font:400 11px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${pal.tick}}`
       + `.bf-name{font:400 13px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.text}}`
+      + `.bf-name-vert{font:500 11.5px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.text};letter-spacing:0.02em}`
       + `.bf-attr{font:500 10.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${pal.attr}}`
-      + `.bf-note{font:400 11px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.muted}}`,
+      + `.bf-note{font:400 11px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.muted}}`
+      + `.bf-tbl-hdr{font:600 11.5px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.tblHeaderText}}`
+      + `.bf-tbl-bits{font:500 11.5px "SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;fill:${pal.tblBits}}`
+      + `.bf-tbl-name{font:500 12px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.text}}`
+      + `.bf-tbl-attr{font:600 11.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${pal.attr}}`
+      + `.bf-tbl-attr-rsvd{font:500 11.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${pal.muted}}`
+      + `.bf-tbl-reset{font:400 11.5px "SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;fill:${pal.tblBits}}`
+      + `.bf-tbl-desc{font:400 11.5px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.tblDesc}}`,
   );
   parts.push(`</style>`);
 
-  parts.push(`<rect width="${totalWidth}" height="${totalHeight}" fill="${pal.bg}" />`);
+  parts.push(`<rect width="${totalWidth}" height="${fmt(totalHeight)}" fill="${pal.bg}" />`);
 
   if (options.includeTitle && doc.title.trim()) {
-    parts.push(`<text x="${padX}" y="24" class="bf-title">${escapeXml(doc.title)}</text>`);
+    parts.push(`<text x="${plan.padX}" y="24" class="bf-title">${escapeXml(doc.title)}</text>`);
     parts.push(
-      `<text x="${totalWidth - padX}" y="24" text-anchor="end" class="bf-bit">${doc.totalBits}-bit · WaveBench</text>`,
+      `<text x="${totalWidth - plan.padX}" y="24" text-anchor="end" class="bf-bit">${doc.totalBits}-bit · WaveBench</text>`,
     );
   }
 
-  let currentY = titleH;
-  for (let laneIdx = 0; laneIdx < lanes; laneIdx += 1) {
-    const boxY = currentY + 20;
-    const laneCells = layout.cells.filter((c) => c.laneIndex === laneIdx);
-
-    for (const cell of laneCells) {
-      const x = padX + cell.laneOffsetBits * bitW;
-      const w = cell.field.bits * bitW;
-      const fill = cell.field.reserved ? 'url(#bf-rsvd-hatch)' : getBitfieldFill(cell.field.color, options.theme);
+  for (const lane of plan.lanes) {
+    for (const c of lane.cells) {
+      const { cell, x, w, cx, boxY, boxH, rawName, labelMode, labelFontSize } = c;
+      const fill = cell.field.reserved
+        ? 'url(#bf-rsvd-hatch)'
+        : getBitfieldFill(cell.field.color, options.theme);
 
       // Bit index numbers above field
       if (cell.field.bits === 1) {
-        parts.push(`<text x="${x + w / 2}" y="${boxY - 6}" text-anchor="middle" class="bf-bit">${cell.msb}</text>`);
+        parts.push(`<text x="${fmt(cx)}" y="${fmt(boxY - 6)}" text-anchor="middle" class="bf-bit">${cell.msb}</text>`);
       } else {
-        parts.push(`<text x="${x + Math.min(bitW / 2, 12)}" y="${boxY - 6}" text-anchor="middle" class="bf-bit">${cell.msb}</text>`);
-        parts.push(`<text x="${x + w - Math.min(bitW / 2, 12)}" y="${boxY - 6}" text-anchor="middle" class="bf-bit">${cell.lsb}</text>`);
+        const inset = Math.min(plan.bitW / 2, 12);
+        parts.push(`<text x="${fmt(x + inset)}" y="${fmt(boxY - 6)}" text-anchor="middle" class="bf-bit">${cell.msb}</text>`);
+        parts.push(`<text x="${fmt(x + w - inset)}" y="${fmt(boxY - 6)}" text-anchor="middle" class="bf-bit">${cell.lsb}</text>`);
       }
 
       // Field box
-      parts.push(`<rect x="${x}" y="${boxY}" width="${w}" height="${boxH}" fill="${fill}" stroke="${pal.stroke}" stroke-width="1.15" />`);
+      parts.push(
+        `<rect x="${fmt(x)}" y="${fmt(boxY)}" width="${fmt(w)}" height="${fmt(boxH)}" fill="${fill}" stroke="${pal.stroke}" stroke-width="1.15" />`,
+      );
 
-      // Subtle inner per-bit ticks along top & bottom edges (WaveDrom reg signature!)
+      // Subtle inner per-bit ticks along top & bottom edges
       for (let b = 1; b < cell.field.bits; b += 1) {
-        const tx = x + b * bitW;
-        parts.push(`<line x1="${tx}" y1="${boxY}" x2="${tx}" y2="${boxY + 4}" stroke="${pal.stroke}" stroke-width="0.7" stroke-opacity="0.45" />`);
-        parts.push(`<line x1="${tx}" y1="${boxY + boxH - 4}" x2="${tx}" y2="${boxY + boxH}" stroke="${pal.stroke}" stroke-width="0.7" stroke-opacity="0.45" />`);
+        const tx = x + b * plan.bitW;
+        parts.push(
+          `<line x1="${fmt(tx)}" y1="${fmt(boxY)}" x2="${fmt(tx)}" y2="${fmt(boxY + 4)}" stroke="${pal.stroke}" stroke-width="0.7" stroke-opacity="0.45" />`,
+        );
+        parts.push(
+          `<line x1="${fmt(tx)}" y1="${fmt(boxY + boxH - 4)}" x2="${fmt(tx)}" y2="${fmt(boxY + boxH)}" stroke="${pal.stroke}" stroke-width="0.7" stroke-opacity="0.45" />`,
+        );
       }
 
-      // Field label: if pure binary string matching bit width (e.g. "0000111"), spread digits per bit!
-      const rawName = cell.field.name.trim();
-      if (/^[01xXzZ]+$/.test(rawName) && rawName.length === cell.field.bits && cell.field.bits > 1) {
+      // Field label
+      if (labelMode === 'binary') {
+        const fontAttr = labelFontSize !== 13 ? ` style="font-size:${fmt(labelFontSize)}px"` : '';
         for (let b = 0; b < rawName.length; b += 1) {
           parts.push(
-            `<text x="${x + (b + 0.5) * bitW}" y="${boxY + boxH / 2}" text-anchor="middle" dominant-baseline="central" class="bf-name">${escapeXml(rawName[b])}</text>`,
+            `<text x="${fmt(x + (b + 0.5) * plan.bitW)}" y="${fmt(boxY + boxH / 2)}" text-anchor="middle" dominant-baseline="central" class="bf-name"${fontAttr}>${escapeXml(rawName[b])}</text>`,
           );
         }
-      } else if (rawName) {
+      } else if (labelMode === 'horizontal' && rawName) {
         const clipId = `bf-clip-${cell.index}`;
-        parts.push(`<clipPath id="${clipId}"><rect x="${x + 3}" y="${boxY + 2}" width="${Math.max(0, w - 6)}" height="${boxH - 4}" /></clipPath>`);
+        const fontAttr = labelFontSize !== 13 ? ` style="font-size:${fmt(labelFontSize)}px"` : '';
         parts.push(
-          `<text x="${x + w / 2}" y="${boxY + boxH / 2}" text-anchor="middle" dominant-baseline="central" class="bf-name" clip-path="url(#${clipId})">${escapeXml(rawName)}</text>`,
+          `<clipPath id="${clipId}"><rect x="${fmt(x + 2)}" y="${fmt(boxY + 2)}" width="${fmt(Math.max(0, w - 4))}" height="${fmt(boxH - 4)}" /></clipPath>`,
+        );
+        parts.push(
+          `<text x="${fmt(cx)}" y="${fmt(boxY + boxH / 2)}" text-anchor="middle" dominant-baseline="central" class="bf-name"${fontAttr} clip-path="url(#${clipId})">${escapeXml(rawName)}</text>`,
+        );
+      } else if (labelMode === 'vertical' && rawName) {
+        const clipId = `bf-clip-${cell.index}`;
+        const cy = boxY + boxH / 2;
+        const fontAttr = labelFontSize !== 11.5 ? ` style="font-size:${fmt(labelFontSize)}px"` : '';
+        parts.push(
+          `<clipPath id="${clipId}"><rect x="${fmt(x + 1.5)}" y="${fmt(boxY + 2)}" width="${fmt(Math.max(0, w - 3))}" height="${fmt(boxH - 4)}" /></clipPath>`,
+        );
+        parts.push(
+          `<g clip-path="url(#${clipId})"><text x="${fmt(cx)}" y="${fmt(cy)}" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 ${fmt(cx)} ${fmt(cy)})" class="bf-name-vert"${fontAttr}>${escapeXml(rawName)}</text></g>`,
         );
       }
-
-      // Optional attr + reset line
-      let noteStartY = boxY + boxH + 15;
-      if (doc.showAttrRow) {
-        const metaText = [cell.field.attr?.trim(), cell.field.reset?.trim() ? `rst=${cell.field.reset.trim()}` : '']
-          .filter(Boolean)
-          .join(' · ');
-        if (metaText) {
-          parts.push(`<text x="${x + w / 2}" y="${boxY + boxH + 14}" text-anchor="middle" class="bf-attr">${escapeXml(metaText)}</text>`);
-        }
-        noteStartY = boxY + boxH + 30;
-      }
-
-      // Multi-line notes below cell
-      const noteLines = (cell.field.note ?? '')
-        .split('\n')
-        .map((l) => l.trim())
-        .filter(Boolean);
-      noteLines.forEach((line, lineIdx) => {
-        parts.push(
-          `<text x="${x + w / 2}" y="${noteStartY + lineIdx * 15}" text-anchor="middle" class="bf-note">${escapeXml(line)}</text>`,
-        );
-      });
     }
 
-    currentY += laneHeights[laneIdx];
+    // Callout leaders & texts (callout mode)
+    for (const co of lane.callouts) {
+      if (co.hasLeader) {
+        if (co.hasDot) {
+          parts.push(`<circle cx="${fmt(co.anchorX)}" cy="${fmt(co.boxBottom)}" r="2.2" fill="${pal.leader}" />`);
+        }
+        if (co.kind === 'centered') {
+          parts.push(
+            `<line x1="${fmt(co.anchorX)}" y1="${fmt(co.boxBottom)}" x2="${fmt(co.anchorX)}" y2="${fmt(co.topY - 4)}" stroke="${pal.leader}" stroke-width="1" />`,
+          );
+        } else {
+          parts.push(
+            `<polyline points="${fmt(co.anchorX)},${fmt(co.boxBottom)} ${fmt(co.anchorX)},${fmt(co.elbowY)} ${fmt(co.elbowEndX)},${fmt(co.elbowY)}" fill="none" stroke="${pal.leader}" stroke-width="1" stroke-linejoin="round" />`,
+          );
+        }
+      }
+
+      let lineY = co.topY + 11;
+      if (co.attrText) {
+        parts.push(
+          `<text x="${fmt(co.textX)}" y="${fmt(lineY)}" text-anchor="${co.textAnchor}" class="bf-attr">${escapeXml(co.attrText)}</text>`,
+        );
+        lineY += 15;
+      }
+      for (const line of co.noteLines) {
+        parts.push(
+          `<text x="${fmt(co.textX)}" y="${fmt(lineY)}" text-anchor="${co.textAnchor}" class="bf-note">${escapeXml(line)}</text>`,
+        );
+        lineY += 15;
+      }
+    }
+  }
+
+  // Optional Datasheet Register Field Table (table mode)
+  if (plan.table) {
+    const t = plan.table;
+    const cols = t.columns;
+    const xEnd = t.x + t.width;
+
+    parts.push(`<rect x="${fmt(t.x)}" y="${fmt(t.y)}" width="${fmt(t.width)}" height="${fmt(t.headerHeight)}" fill="${pal.tblHeaderBg}" />`);
+    parts.push(`<line x1="${fmt(t.x)}" y1="${fmt(t.y)}" x2="${fmt(xEnd)}" y2="${fmt(t.y)}" stroke="${pal.tblBorder}" stroke-width="1" />`);
+    parts.push(`<line x1="${fmt(t.x)}" y1="${fmt(t.y + t.headerHeight)}" x2="${fmt(xEnd)}" y2="${fmt(t.y + t.headerHeight)}" stroke="${pal.tblBorder}" stroke-width="1" />`);
+
+    const hdrCy = t.y + t.headerHeight / 2;
+    parts.push(`<text x="${fmt(cols.bitsX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">Bits</text>`);
+    parts.push(`<text x="${fmt(cols.fieldSwatchX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">Field</text>`);
+    if (cols.showAttrCols) {
+      parts.push(`<text x="${fmt(cols.accessX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">Access</text>`);
+      parts.push(`<text x="${fmt(cols.resetX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">Reset</text>`);
+    }
+    parts.push(`<text x="${fmt(cols.descX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">Description</text>`);
+
+    t.rows.forEach((row, rIdx) => {
+      const swatchFill = row.reserved ? 'url(#bf-rsvd-hatch)' : getBitfieldFill(row.color, options.theme);
+      const firstLineCy = row.height <= 30 ? row.y + row.height / 2 : row.y + 14;
+      const isLast = rIdx === t.rows.length - 1;
+      const dividerColor = isLast ? pal.tblBorder : pal.tblDivider;
+
+      parts.push(`<text x="${fmt(cols.bitsX)}" y="${fmt(firstLineCy)}" dominant-baseline="central" class="bf-tbl-bits">${escapeXml(row.rangeText)}</text>`);
+      parts.push(
+        `<rect x="${fmt(cols.fieldSwatchX)}" y="${fmt(firstLineCy - 5)}" width="10" height="10" rx="2" fill="${swatchFill}" stroke="${pal.tblSwatchBorder}" stroke-width="0.8" />`,
+      );
+      parts.push(
+        `<text x="${fmt(cols.fieldNameX)}" y="${fmt(firstLineCy)}" dominant-baseline="central" class="bf-tbl-name"${row.reserved ? ` fill="${pal.muted}"` : ''}>${escapeXml(row.name)}</text>`,
+      );
+      if (cols.showAttrCols) {
+        parts.push(
+          `<text x="${fmt(cols.accessX)}" y="${fmt(firstLineCy)}" dominant-baseline="central" class="${row.reserved ? 'bf-tbl-attr-rsvd' : 'bf-tbl-attr'}">${escapeXml(row.attr)}</text>`,
+        );
+        parts.push(
+          `<text x="${fmt(cols.resetX)}" y="${fmt(firstLineCy)}" dominant-baseline="central" class="bf-tbl-reset">${escapeXml(row.reset)}</text>`,
+        );
+      }
+      row.descLines.forEach((line, lIdx) => {
+        const ly = row.descLines.length === 1 && row.height <= 30 ? row.y + row.height / 2 : row.y + 14 + lIdx * 16;
+        parts.push(
+          `<text x="${fmt(cols.descX)}" y="${fmt(ly)}" dominant-baseline="central" class="bf-tbl-desc">${escapeXml(line)}</text>`,
+        );
+      });
+      parts.push(`<line x1="${fmt(t.x)}" y1="${fmt(row.y + row.height)}" x2="${fmt(xEnd)}" y2="${fmt(row.y + row.height)}" stroke="${dividerColor}" stroke-width="1" />`);
+    });
   }
 
   parts.push(`</svg>`);

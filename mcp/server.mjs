@@ -42,6 +42,7 @@ export const TOOLS = [
         duration: { type: 'number', description: 'Total timeline range (default 32).' },
         snap: { type: 'number', description: 'Grid snap step (default 0.5).' },
         unit: { type: 'string', enum: ['ps', 'ns', 'us', 'ms', 'UI', 'cyc'], description: 'Time unit (default ns).' },
+        signalNameColor: { type: 'string', description: 'Optional global font color for the left signal-name column (named color or #rrggbb).' },
         signals: {
           type: 'array',
           description: 'Ordered list of waveform rows.',
@@ -56,6 +57,7 @@ export const TOOLS = [
               high: { type: 'number', description: 'Clock high time (< period).' },
               delay: { type: 'number', description: 'Initial phase delay.' },
               color: { type: 'string', description: 'Color name (blue/green/red/purple/yellow/white) or #rrggbb hex.' },
+              nameColor: { type: 'string', description: 'Optional per-signal font color override for the left signal name (named color or #rrggbb).' },
               clockArrows: { type: 'object', description: 'Map of edge key (r0, f0, r1...) to "up" or "down".' },
               clockLevels: { type: 'object', additionalProperties: { enum: [0, 1] }, description: 'Optional half-cycle overrides. r0:0 suppresses high pulse 0; f1:1 bridges low pulse 1.' },
               bitEdgeStyle: { type: 'string', enum: ['vertical', 'slanted'], description: 'BIT edge style. New signals default to vertical.' },
@@ -156,12 +158,14 @@ export const TOOLS = [
         duration: { type: 'number' },
         snap: { type: 'number' },
         unit: { type: 'string', enum: ['ps', 'ns', 'us', 'ms', 'UI', 'cyc'] },
+        signalNameColor: { type: 'string', description: 'Set global signal-name column font color (named color or #rrggbb, or "" to reset to theme default).' },
         addSignals: { type: 'array', items: { type: 'object' } },
         signalEdits: {
           type: 'array',
-          description: 'Apply in sequence. BIT: bitEdgeStyle. CLK: left/right merge same-level neighbors around at, split there, hold low/high or restore original slots intersecting [at,until), or reset whole clock.',
+          description: 'Apply in sequence. Supports nameColor (per-signal font color, "" to inherit global). BIT: bitEdgeStyle. CLK: left/right merge same-level neighbors around at, split there, hold low/high or restore original slots intersecting [at,until), or reset whole clock.',
           items: { type: 'object', required: ['signal'], properties: {
             signal: { type: 'string', description: 'Signal name or ID.' },
+            nameColor: { type: 'string', description: 'Per-signal name font color (named color or #rrggbb, or "" to inherit global).' },
             bitEdgeStyle: { enum: ['vertical', 'slanted'] },
             action: { enum: ['left', 'right', 'split', 'low', 'high', 'restore', 'reset'] },
             at: { type: 'number' }, until: { type: 'number' },
@@ -188,6 +192,7 @@ export const TOOLS = [
         lanes: { type: 'integer', minimum: 1, maximum: 4, description: 'Number of stacked bitfield rows (default 1, or 2 for 64-bit).' },
         msbLeft: { type: 'boolean', description: 'True for standard MSB..LSB left-to-right (default true).' },
         showAttrRow: { type: 'boolean', description: 'Show RW/RO and reset value row below boxes (default true).' },
+        annotationMode: { type: 'string', enum: ['callout', 'table'], description: 'Bitfield layout mode: "callout" (default, smart vertical labels + anti-overlap staggered leaders) or "table" (clean boxes + Datasheet field table below).' },
         fields: {
           type: 'array',
           description: 'Ordered list of bitfields from MSB to LSB (when msbLeft=true).',

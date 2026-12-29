@@ -4,6 +4,16 @@ import type { DiagramDocument, Signal } from './types.ts';
 export const CLOCK_COLOR = '#181c22';
 export const BIT_DEFAULT_COLOR = '#0f62fe';
 
+export const SIGNAL_NAME_COLORS = [
+  { name: '经典黑', value: '#111111' },
+  { name: '深灰', value: '#475569' },
+  { name: '钴蓝', value: '#0041c4' },
+  { name: '翠绿', value: '#15803d' },
+  { name: '砖红', value: '#c92a2a' },
+  { name: '深紫', value: '#6d28d9' },
+  { name: '琥珀', value: '#b45309' },
+] as const;
+
 export type TemplatePreset = {
   id: string;
   name: string;

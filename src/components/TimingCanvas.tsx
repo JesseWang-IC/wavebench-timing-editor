@@ -880,7 +880,14 @@ export default function TimingCanvas({
               >
                 <rect x={4} y={rowTop + 2} width={VIEWBOX_WIDTH - 12} height={ROW_HEIGHT - 4} rx={4} className="wb-row-hit" />
                 <line x1={8} y1={rowTop + ROW_HEIGHT} x2={VIEWBOX_WIDTH - RIGHT_PAD} y2={rowTop + ROW_HEIGHT} className="wb-row-sep" />
-                <text x={LABEL_WIDTH - 14} y={rowMidY} textAnchor="end" dominantBaseline="central" className="wb-row-name">
+                <text
+                  x={LABEL_WIDTH - 14}
+                  y={rowMidY}
+                  textAnchor="end"
+                  dominantBaseline="central"
+                  className="wb-row-name"
+                  style={signal.nameColor ?? doc.signalNameColor ? { fill: signal.nameColor ?? doc.signalNameColor } : undefined}
+                >
                   {signal.name}
                 </text>
 

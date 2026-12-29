@@ -59,6 +59,7 @@ export type Signal = {
   high: number;
   delay: number;
   color: string;
+  nameColor?: string;
   hidden?: boolean;
   locked?: boolean;
   // Data bus fields
@@ -123,6 +124,7 @@ export type DiagramDocument = {
   cursorPair: CursorPair;
   annotations: TimingAnnotation[];
   gaps?: TimeBreak[];
+  signalNameColor?: string;
 };
 
 export type WaveSnapshot = DiagramDocument & {

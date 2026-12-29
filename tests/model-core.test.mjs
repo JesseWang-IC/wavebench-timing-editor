@@ -53,11 +53,13 @@ import { buildExportSvg } from '../src/model/export.ts';
 import { parseRichText, renderRichSvgSpans } from '../src/model/rich-text.ts';
 import {
   computeBitfieldLayout,
+  createPllCsrBitfieldTemplate,
   createRvvLoadBitfieldTemplate,
   mergeBitfieldWithNeighbor,
   normalizeBitfieldDocument,
   splitBitfieldField,
 } from '../src/model/bitfield.ts';
+import { buildBitfieldRenderPlan } from '../src/model/bitfield-layout.ts';
 import { buildBitfieldExportSvg } from '../src/model/bitfield-export.ts';
 
 test('P0 fix: sparse cellColors never corrupts earlier cells into rainbow colors on JSON round-trip', () => {
@@ -282,8 +284,153 @@ test('Register Bitfield model computes exact [msb:lsb] indices, splits/merges, a
 
   const restored = normalizeBitfieldDocument(JSON.parse(JSON.stringify(rvv)));
   assert.ok(restored);
+  assert.equal(restored.annotationMode, 'callout');
   const svg = buildBitfieldExportSvg(restored, { theme: 'light', includeTitle: true });
   assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
   assert.match(svg, /base address/);
   assert.match(svg, /destination of load/);
+});
+
+function assertNoCalloutCollisions(plan, label) {
+  for (const lane of plan.lanes) {
+    // Pairwise horizontal non-overlap for callouts on the same tier
+    for (let i = 0; i < lane.callouts.length; i += 1) {
+      for (let j = i + 1; j < lane.callouts.length; j += 1) {
+        const a = lane.callouts[i];
+        const b = lane.callouts[j];
+        if (a.tier !== b.tier) continue;
+        const overlaps = a.interval[1] > b.interval[0] && b.interval[1] > a.interval[0];
+        assert.equal(
+          overlaps,
+          false,
+          `${label}: callouts ${a.fieldId} (${JSON.stringify(a.interval)}) and ${b.fieldId} (${JSON.stringify(b.interval)}) overlap on tier ${a.tier}`,
+        );
+      }
+    }
+    // No vertical stem passes through any callout text box
+    for (const co of lane.callouts) {
+      for (const stem of lane.stems) {
+        if (stem.fieldId === co.fieldId) continue;
+        if (stem.toTier <= co.tier) continue;
+        const hitsText = stem.x > co.interval[0] && stem.x < co.interval[1];
+        assert.equal(
+          hitsText,
+          false,
+          `${label}: stem of ${stem.fieldId} (x=${stem.x}) slices through ${co.fieldId} (${JSON.stringify(co.interval)}) on tier ${co.tier}`,
+        );
+      }
+    }
+  }
+}
+
+test('Bitfield layout engine: PLL_CTRL_REG smart vertical labels, staggered callouts, table mode, and 6-bit stress test', () => {
+  // Backward compatibility: omitted annotationMode defaults to callout; explicit table preserved
+  const pll = createPllCsrBitfieldTemplate();
+  const legacyNorm = normalizeBitfieldDocument({ ...pll, annotationMode: undefined });
+  assert.ok(legacyNorm);
+  assert.equal(legacyNorm.annotationMode, 'callout');
+
+  const tableDoc = normalizeBitfieldDocument({ ...pll, annotationMode: 'table' });
+  assert.ok(tableDoc);
+  assert.equal(tableDoc.annotationMode, 'table');
+
+  // Callout mode checks on PLL_CTRL_REG
+  const calloutPlan = buildBitfieldRenderPlan(legacyNorm, { width: 960, topOffset: 38 });
+  const cells = calloutPlan.lanes[0].cells;
+  const lockCell = cells.find((c) => c.cell.field.id === 'bf-lock');
+  const bypCell = cells.find((c) => c.cell.field.id === 'bf-byp');
+  const enCell = cells.find((c) => c.cell.field.id === 'bf-en');
+  assert.equal(lockCell?.labelMode, 'vertical');
+  assert.equal(bypCell?.labelMode, 'vertical');
+  assert.equal(enCell?.labelMode, 'horizontal');
+  assert.ok(calloutPlan.lanes[0].boxH >= 58, `expected adaptive vertical boxH >= 58, got ${calloutPlan.lanes[0].boxH}`);
+  assertNoCalloutCollisions(calloutPlan, 'PLL_CTRL_REG');
+
+  const calloutSvg = buildBitfieldExportSvg(legacyNorm, { theme: 'light', includeTitle: true });
+  assert.match(calloutSvg, /rotate\(-90 /);
+  assert.match(calloutSvg, /<polyline points=/);
+
+  // Table mode checks on PLL_CTRL_REG (light & dark)
+  const tablePlan = buildBitfieldRenderPlan(tableDoc, { width: 960, topOffset: 38 });
+  assert.equal(tablePlan.lanes[0].callouts.length, 0);
+  assert.ok(tablePlan.table);
+  assert.equal(tablePlan.table.rows.length, 7);
+  assert.equal(tablePlan.table.rows[0].rangeText, '[31:24]');
+  assert.equal(tablePlan.table.rows[1].rangeText, '[23]');
+  assert.equal(tablePlan.table.rows[6].rangeText, '[0]');
+
+  const tableSvgLight = buildBitfieldExportSvg(tableDoc, { theme: 'light', includeTitle: true });
+  assert.match(tableSvgLight, /rotate\(-90 /);
+  assert.match(tableSvgLight, />Description</);
+  assert.match(tableSvgLight, />Access</);
+  assert.match(tableSvgLight, /\[31:24\]/);
+  const tableSvgDark = buildBitfieldExportSvg(tableDoc, { theme: 'dark', includeTitle: true });
+  assert.match(tableSvgDark, /fill="#141820"/);
+  assert.match(tableSvgDark, />PLL locked</);
+
+  // Stress test: 6 consecutive 1-bit CSR flags with attr + note
+  const stressDoc = {
+    title: 'IRQ_STATUS_REG (6-flag stress test)',
+    totalBits: 32,
+    lanes: 1,
+    msbLeft: true,
+    showAttrRow: true,
+    annotationMode: 'callout',
+    fields: [
+      { id: 'r1', bits: 12, name: 'Reserved', attr: 'RO', reset: '0x000', color: 'white', reserved: true, note: 'Write ignored' },
+      { id: 'f0', bits: 1, name: 'OVF_ERR', attr: 'W1C', reset: '0', color: 'rose', note: 'Overflow' },
+      { id: 'f1', bits: 1, name: 'UDF_ERR', attr: 'W1C', reset: '0', color: 'yellow', note: 'Underflow' },
+      { id: 'f2', bits: 1, name: 'CRC_BAD', attr: 'W1C', reset: '0', color: 'purple', note: 'CRC error' },
+      { id: 'f3', bits: 1, name: 'TIMEOUT', attr: 'W1C', reset: '0', color: 'cyan', note: 'Timeout' },
+      { id: 'f4', bits: 1, name: 'DMA_DN', attr: 'W1C', reset: '0', color: 'green', note: 'DMA done' },
+      { id: 'f5', bits: 1, name: 'TX_RDY', attr: 'RO', reset: '1', color: 'blue', note: 'TX ready' },
+      { id: 'r2', bits: 14, name: 'DATA_CNT', attr: 'RO', reset: '0x00', color: 'white', note: 'Byte count' },
+    ],
+  };
+  const stressPlan = buildBitfieldRenderPlan(stressDoc, { width: 960, topOffset: 38 });
+  assertNoCalloutCollisions(stressPlan, '6-flag stress');
+});
+
+test('Signal-name column font color supports global default and per-signal override with SVG export', () => {
+  const base = createSerdesTemplate();
+  const doc = normalizeDocument(
+    JSON.parse(
+      JSON.stringify({
+        ...base,
+        signalNameColor: '#111111',
+        signals: base.signals.map((s, idx) =>
+          idx === 1 ? { ...s, nameColor: '#c92a2a' } : s,
+        ),
+      }),
+    ),
+  );
+  assert.ok(doc);
+  assert.equal(doc.signalNameColor, '#111111');
+  assert.equal(doc.signals[0].nameColor, undefined);
+  assert.equal(doc.signals[1].nameColor, '#c92a2a');
+
+  const svg = buildExportSvg(doc, {
+    theme: 'light',
+    includeTitle: true,
+    includeCursors: true,
+    includeGrid: true,
+  });
+  assert.match(svg, new RegExp(`class="wb-name" fill="#111111" style="fill:#111111">${doc.signals[0].name}<`));
+  assert.match(svg, new RegExp(`class="wb-name" fill="#c92a2a" style="fill:#c92a2a">${doc.signals[1].name}<`));
+
+  // Clearing global and per-signal falls back cleanly to theme default (.wb-name)
+  const defaultDoc = normalizeDocument({
+    ...doc,
+    signalNameColor: undefined,
+    signals: doc.signals.map((s) => ({ ...s, nameColor: undefined })),
+  });
+  assert.ok(defaultDoc);
+  assert.equal(defaultDoc.signalNameColor, undefined);
+  const defaultSvg = buildExportSvg(defaultDoc, {
+    theme: 'light',
+    includeTitle: true,
+    includeCursors: true,
+    includeGrid: true,
+  });
+  assert.match(defaultSvg, new RegExp(`class="wb-name">${defaultDoc.signals[0].name}<`));
 });

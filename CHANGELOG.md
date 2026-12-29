@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.8.2 — 2026-12-29
+
+- **Register Bitfield Smart Layout & Anti-Overlap Callouts**:
+  - Extracted a shared layout engine (`src/model/bitfield-layout.ts`) used by both the live editor canvas (`BitfieldCanvas.tsx`) and standalone SVG/PNG export (`bitfield-export.ts`) so rendered output is always identical.
+  - Narrow bitfield labels that cannot fit horizontally (e.g., 1-bit `LOCK`, `BYPASS`) now automatically shrink or rotate `-90°` vertically while expanding that lane's box height cleanly without clipping.
+  - Added automatic collision detection and staggered L-elbow leader callouts (`callout` mode, default) so adjacent attribute/reset and note blocks never overlap each other or cross leader stems — even for consecutive 1-bit CSR flags.
+- **Datasheet Register Field Table Mode (One-Click Toggle)**:
+  - Added a segmented toggle (`阶梯折线` / `说明表`) in the Bitfield artboard header and Inspector panel (`annotationMode: 'callout' | 'table'`).
+  - Table mode keeps the upper bitfield bar crisp and renders an aligned, clickable Datasheet field table below (5 columns `Bits | Field | Access | Reset | Description` with color/hatch swatches, or compact 3 columns when no access/reset metadata is shown), automatically wrapped and exported inside SVG/PNG.
+- **Customizable Signal-Name Column Font Color (Global + Per-Signal Override)**:
+  - Added global default signal-name font color (`signalNameColor`) under **时间轴全局** and per-signal override (`nameColor`) under **信号属性**, with curated presets (classic black, slate gray, cobalt blue, green, red, purple, amber), custom color picker, and one-click reset (`默认` / `跟随全局`).
+  - Synced across live canvas, JSON save/import, standalone SVG/PNG export, and MCP tools (`wavebench_create_timing_diagram` / `wavebench_edit_timing_diagram`).
+- **MCP Server Update**:
+  - Added optional `annotationMode` (`"callout"` | `"table"`) to `wavebench_create_bitfield_diagram` and `signalNameColor` / `nameColor` to timing diagram MCP tools; refreshed the standalone Node 18+ bundle (`dist-mcp/wavebench-mcp.mjs`).
+
 ## v0.8.1 — 2026-12-28
 
 - **Upgraded Navigation & Zoom Ergonomics**:

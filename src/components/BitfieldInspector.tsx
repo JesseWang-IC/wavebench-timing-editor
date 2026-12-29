@@ -113,8 +113,28 @@ export default function BitfieldInspector({
               checked={doc.showAttrRow}
               onChange={(e) => onUpdateDoc({ showAttrRow: e.target.checked })}
             />
-            <span>显示读写属性 / 复位值行</span>
+            <span>显示读写属性 / 复位值</span>
           </label>
+
+          <div className="wb-field">
+            <span>标注展示样式</span>
+            <div className="wb-field-row" role="group" aria-label="标注展示样式">
+              <button
+                type="button"
+                className={`wb-btn wb-btn-bordered ${(doc.annotationMode ?? 'callout') === 'callout' ? 'is-active' : ''}`}
+                onClick={() => onUpdateDoc({ annotationMode: 'callout' })}
+              >
+                阶梯折线
+              </button>
+              <button
+                type="button"
+                className={`wb-btn wb-btn-bordered ${doc.annotationMode === 'table' ? 'is-active' : ''}`}
+                onClick={() => onUpdateDoc({ annotationMode: 'table' })}
+              >
+                下方说明表
+              </button>
+            </div>
+          </div>
         </section>
 
         {field && selectedCell && (

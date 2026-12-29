@@ -21,12 +21,15 @@ export type BitfieldField = {
   reserved?: boolean;
 };
 
+export type BitfieldAnnotationMode = 'callout' | 'table';
+
 export type BitfieldDocument = {
   title: string;
   totalBits: number;
   lanes: number;
   msbLeft: boolean;
   showAttrRow: boolean;
+  annotationMode?: BitfieldAnnotationMode;
   fields: BitfieldField[];
 };
 
@@ -95,6 +98,7 @@ export function normalizeBitfieldDocument(value: unknown): BitfieldDocument | nu
     lanes,
     msbLeft: rec.msbLeft !== false,
     showAttrRow: rec.showAttrRow !== false,
+    annotationMode: rec.annotationMode === 'table' ? 'table' : 'callout',
     fields,
   };
 }

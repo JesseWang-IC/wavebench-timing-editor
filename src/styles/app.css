@@ -878,8 +878,55 @@ textarea {
 
 .wb-gap-group { cursor: ew-resize; }
 .wb-bf-cell { cursor: pointer; }
-.wb-bf-attr { fill: var(--wave-name); font-family: var(--font-wave); font-size: 11px; font-weight: 500; pointer-events: none; }
+.wb-bf-name-vert { fill: var(--wave-cell-text); font-family: var(--font-wave); font-weight: 500; letter-spacing: 0.02em; pointer-events: none; }
+.wb-bf-attr { fill: var(--wave-name); font-family: var(--font-wave); font-size: 10.5px; font-weight: 500; pointer-events: none; }
 .wb-bf-note { fill: var(--text-secondary); font-family: var(--font-wave); font-size: 11px; font-weight: 400; pointer-events: none; }
+.wb-bf-leader { fill: none; stroke: #64748b; stroke-width: 1; stroke-linejoin: round; pointer-events: none; }
+.wb-bf-leader-dot { fill: #64748b; pointer-events: none; }
+
+.wb-bf-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  font-size: 11px;
+}
+.wb-bf-mode-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  padding: 3px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.wb-bf-mode-btn:hover { color: var(--text); background: var(--bg-hover); }
+.wb-bf-mode-btn.is-active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+.wb-bf-table-hdr-bg { fill: var(--bg-soft); }
+.wb-bf-table-border { stroke: var(--border-strong); stroke-width: 1; }
+.wb-bf-table-divider { stroke: var(--border); stroke-width: 1; }
+.wb-bf-table-hdr { fill: var(--text-secondary); font-family: var(--font-wave); font-size: 11.5px; font-weight: 600; pointer-events: none; }
+.wb-bf-table-row { cursor: pointer; }
+.wb-bf-table-row-bg { fill: transparent; }
+.wb-bf-table-row:hover .wb-bf-table-row-bg { fill: var(--bg-hover); }
+.wb-bf-table-row.is-selected .wb-bf-table-row-bg { fill: var(--wave-row-selected); }
+.wb-bf-table-bits { fill: var(--text-secondary); font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace; font-size: 11.5px; font-weight: 500; pointer-events: none; }
+.wb-bf-table-name { fill: var(--text); font-family: var(--font-wave); font-size: 12px; font-weight: 500; pointer-events: none; }
+.wb-bf-table-name.is-reserved { fill: var(--text-secondary); }
+.wb-bf-table-attr { fill: var(--wave-name); font-family: var(--font-wave); font-size: 11.5px; font-weight: 600; pointer-events: none; }
+.wb-bf-table-attr.is-reserved { fill: var(--text-muted); font-weight: 500; }
+.wb-bf-table-reset { fill: var(--text-secondary); font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace; font-size: 11.5px; pointer-events: none; }
+.wb-bf-table-desc { fill: var(--text-secondary); font-family: var(--font-wave); font-size: 11.5px; pointer-events: none; }
+.wb-bf-table-swatch { stroke: var(--text-muted); stroke-width: 0.8; pointer-events: none; }
 
 .wb-handle { cursor: ew-resize; }
 .wb-handle-hit { fill: transparent; }
@@ -1099,6 +1146,13 @@ textarea {
   border-radius: 4px;
   background: var(--bg-input);
   cursor: pointer;
+}
+
+.wb-color-reset-btn {
+  height: 20px;
+  padding: 0 7px;
+  font-size: 11px;
+  border-radius: 4px;
 }
 
 .wb-btn-grid-3 {

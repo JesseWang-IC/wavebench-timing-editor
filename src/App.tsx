@@ -1004,6 +1004,9 @@ export default function App() {
                 setViewRange([0, nextDuration]);
               }}
               onUpdateSnap={(snap) => updateActiveTiming((prev) => ({ ...prev, snap }))}
+              onUpdateSignalNameColor={(signalNameColor) =>
+                updateActiveTiming((prev) => ({ ...prev, signalNameColor }))
+              }
               onUpdateSignalMeta={(id, patch) =>
                 updateActiveTiming((prev) => ({
                   ...prev,
@@ -1165,6 +1168,7 @@ export default function App() {
                 onSelectField={setSelectedFieldId}
                 onAddField={handleAddBitfieldField}
                 onUpdateTitle={(title) => updateActiveBitfield((prev) => ({ ...prev, title }))}
+                onUpdateAnnotationMode={(annotationMode) => updateActiveBitfield((prev) => ({ ...prev, annotationMode }))}
                 onArtboardZoomChange={setArtboardZoom}
               />
             </div>

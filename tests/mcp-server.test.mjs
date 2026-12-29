@@ -209,6 +209,62 @@ test('MCP stdio server lists tools, creates/edits timing & bitfield diagrams, va
   assert.equal(rendered.data.kind, 'bitfield');
   assert.match(await readFile(bfDarkSvg, 'utf8'), /fill="#141820"/);
 
+  // 5b. Create bitfield with annotationMode="table" and verify JSON + SVG table output
+  const bfTableJson = join(workDir, 'pll-table.json');
+  const bfTableSvg = join(workDir, 'pll-table.svg');
+  const bfTableRes = await client.callTool('wavebench_create_bitfield_diagram', {
+    title: 'PLL_CTRL_REG',
+    totalBits: 32,
+    annotationMode: 'table',
+    fields: [
+      { bits: 8, name: 'Reserved', reserved: true, attr: 'RO', reset: '0x00', note: 'Write ignored' },
+      { bits: 1, name: 'LOCK', color: 'green', attr: 'RO', reset: '0', note: 'PLL locked' },
+      { bits: 1, name: 'BYPASS', color: 'yellow', attr: 'RW', reset: '0', note: 'Bypass PLL' },
+      { bits: 22, name: 'CFG', color: 'blue', attr: 'RW', reset: '0x0', note: 'Config' },
+    ],
+    outputJsonPath: bfTableJson,
+    outputSvgPath: bfTableSvg,
+  });
+  assert.equal(bfTableRes.isError, false);
+  assert.equal(bfTableRes.data.annotationMode, 'table');
+  const bfTableJsonObj = JSON.parse(await readFile(bfTableJson, 'utf8'));
+  assert.equal(bfTableJsonObj.annotationMode, 'table');
+  const bfTableSvgContent = await readFile(bfTableSvg, 'utf8');
+  assert.match(bfTableSvgContent, />Description</);
+  assert.match(bfTableSvgContent, /rotate\(-90 /);
+  assert.match(bfTableSvgContent, />Bypass PLL</);
+
+  // 5c. Timing diagram global + per-signal name colors via create & edit
+  const colorJson = join(workDir, 'color-timing.json');
+  const colorSvg = join(workDir, 'color-timing.svg');
+  const colorCreated = await client.callTool('wavebench_create_timing_diagram', {
+    title: 'Color Test',
+    duration: 16,
+    signalNameColor: '#111111',
+    signals: [
+      { name: 'CLK', kind: 'clock', period: 4, high: 2 },
+      { name: 'EN', kind: 'bit', nameColor: '#c92a2a', transitions: [{ time: 0, level: '0' }, { time: 4, level: '1' }] },
+    ],
+    outputJsonPath: colorJson,
+    outputSvgPath: colorSvg,
+  });
+  assert.equal(colorCreated.isError, false);
+  const colorSvgText = await readFile(colorSvg, 'utf8');
+  assert.match(colorSvgText, /fill="#111111" style="fill:#111111">CLK</);
+  assert.match(colorSvgText, /fill="#c92a2a" style="fill:#c92a2a">EN</);
+
+  const colorEditedSvg = join(workDir, 'color-timing-edited.svg');
+  const colorEdited = await client.callTool('wavebench_edit_timing_diagram', {
+    inputJsonPath: colorJson,
+    signalNameColor: '#475569',
+    signalEdits: [{ signal: 'EN', nameColor: '' }],
+    outputSvgPath: colorEditedSvg,
+  });
+  assert.equal(colorEdited.isError, false);
+  const colorEditedSvgText = await readFile(colorEditedSvg, 'utf8');
+  assert.match(colorEditedSvgText, /fill="#475569" style="fill:#475569">CLK</);
+  assert.match(colorEditedSvgText, /fill="#475569" style="fill:#475569">EN</);
+
   const validated = await client.callTool('wavebench_validate_json', { inputJsonPath: bfJson });
   assert.equal(validated.isError, false);
   assert.equal(validated.data.valid, true);

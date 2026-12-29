@@ -6,7 +6,13 @@ WaveBench is a local-first, visual digital timing-diagram and register-bitfield 
 - 📦 **Windows x64 Portable Releases**: https://github.com/JesseWang-IC/wavebench-timing-editor/releases
 - 📖 **AI Agent / MCP Integration Guide**: [docs/MCP-GUIDE.md](docs/MCP-GUIDE.md)
 
-## Highlights (v0.8.1)
+## Highlights (v0.8.2)
+
+- **Smart Register Bitfield Layout & Datasheet Table Mode (`callout` / `table`)**:
+  - Narrow fields (e.g., 1-bit `LOCK`, `BYPASS`) automatically shrink or rotate `-90°` vertically with adaptive lane box height so labels are never clipped.
+  - Default **`callout`** mode runs collision-free staggered L-elbow leader lines below narrow adjacent fields; one-click **`table`** mode (`阶梯折线` / `说明表`) adds a crisp Datasheet field table (`Bits | Field | Access | Reset | Description` with color swatches) exported identically into SVG/PNG.
+- **Customizable Signal-Name Column Font Color**:
+  - Set a global default color for the entire left signal-name column (e.g., classic black Datasheet style) and optionally override individual signal names with presets or a custom color picker — synced across canvas, JSON, SVG/PNG export, and MCP.
 
 - **Effortless Mouse Zoom & Pan (`Right-Drag` / `Shift+Wheel` / Hover `Ctrl+Wheel`)**:
   - **Right-click drag** anywhere in the waveform plot area to box-zoom immediately without switching tools (or press `Z` + left-drag); **double-click the top time ruler** (or press `F`) to fit full range; `Shift+Z` steps back through independent zoom history.
@@ -64,7 +70,7 @@ For air-gapped Windows x64 servers requiring Node `--permission` workspace sandb
 
 - `wavebench_create_timing_diagram`: Create clocks (including `clockLevels` gated/burst overrides), non-periodic `BIT` controls (`0/1/X/Z` + `bitEdgeStyle`), `BUS` cells (with spans & `X/Z`), `//` time breaks, cursors, and `t_su`/`t_co` annotations; save editable `.json` and/or standalone `.svg`.
 - `wavebench_edit_timing_diagram`: Incrementally add/remove signals, apply `signalEdits` (`bitEdgeStyle`, `CLK` merge/split/batch hold/restore/reset), add annotations or gaps, or update cursors in an existing WaveBench JSON file.
-- `wavebench_create_bitfield_diagram`: Create `8/16/32/64-bit` register or instruction bitfield diagrams with automatic `[msb:lsb]` numbering, binary opcode spread, `Reserved` hatching, and `RW/RO` + reset rows.
+- `wavebench_create_bitfield_diagram`: Create `8/16/32/64-bit` register or instruction bitfield diagrams with automatic `[msb:lsb]` numbering, binary opcode spread, `Reserved` hatching, `RW/RO` + reset rows, adaptive vertical labels, staggered anti-overlap callouts, and optional `annotationMode: "table"` Datasheet field tables.
 - `wavebench_render_svg`: Render any existing WaveBench Timing (v0.4–v0.8) or Bitfield JSON to Light/Dark standalone SVG.
 - `wavebench_list_templates`: List or instantiate built-in IC templates (`serdes`, `spi`, `axi`, `blank`, `rvv`, `pll-csr`, `spi-frame`).
 - `wavebench_validate_json`: Validate schemas and inspect computed `[msb:lsb]` bitfield layouts.

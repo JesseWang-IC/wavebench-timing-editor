@@ -545,6 +545,7 @@ function normalizeBitfieldDocument(value) {
     lanes,
     msbLeft: rec.msbLeft !== !1,
     showAttrRow: rec.showAttrRow !== !1,
+    annotationMode: rec.annotationMode === "table" ? "table" : "callout",
     fields
   } : null;
 }
@@ -630,27 +631,377 @@ var BITFIELD_TEMPLATES = [
   { id: "spi-frame", name: "SPI 16-bit \u534F\u8BAE\u5E27", subtitle: "R/W + INC + 6-bit \u5730\u5740 + 8-bit \u6570\u636E\u62A5\u6587\u683C\u5F0F", document: createSpiFrameBitfieldTemplate }
 ];
 
+// src/model/bitfield-layout.ts
+var BASE_BOX_H = 40, MIN_VERT_BOX_H = 58, MAX_BOX_H = 112, H_GAP = 8, STEM_PAD = 6, ELBOW_DX = 13, TEXT_GAP = 5, LINE_H = 15, TABLE_LINE_H = 16, TABLE_HEADER_H = 30, TIER_TOP_PAD = 10, TIER_GAP = 12, CJK_RE = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe10-\ufe19\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]/;
+function estimateTextWidth(text, fontSize) {
+  let units = 0;
+  for (let ch of text)
+    CJK_RE.test(ch) ? units += 1.02 : "ijlI1.,:;'|! ".includes(ch) ? units += 0.34 : "mwMW@#%&".includes(ch) ? units += 0.86 : ch >= "A" && ch <= "Z" ? units += 0.68 : units += 0.56;
+  return units * fontSize;
+}
+function clamp2(value, min, max) {
+  return min > max ? (min + max) / 2 : Math.min(max, Math.max(min, value));
+}
+function intervalsOverlap(a, b, gap = 0) {
+  return a[1] + gap > b[0] && b[1] + gap > a[0];
+}
+function wrapLineToWidth(line, maxW, fontSize) {
+  let trimmed = line.trim();
+  if (!trimmed) return [];
+  if (estimateTextWidth(trimmed, fontSize) <= maxW) return [trimmed];
+  let out = [];
+  if (trimmed.includes(" ")) {
+    let words = trimmed.split(/\s+/), current = "";
+    for (let word of words) {
+      let candidate = current ? `${current} ${word}` : word;
+      if (estimateTextWidth(candidate, fontSize) <= maxW) {
+        current = candidate;
+        continue;
+      }
+      if (current && (out.push(current), current = ""), estimateTextWidth(word, fontSize) <= maxW)
+        current = word;
+      else {
+        let chunk2 = "";
+        for (let ch of word) {
+          let next = chunk2 + ch;
+          chunk2 && estimateTextWidth(next, fontSize) > maxW ? (out.push(chunk2), chunk2 = ch) : chunk2 = next;
+        }
+        current = chunk2;
+      }
+    }
+    return current && out.push(current), out;
+  }
+  let chunk = "";
+  for (let ch of trimmed) {
+    let next = chunk + ch;
+    chunk && estimateTextWidth(next, fontSize) > maxW ? (out.push(chunk), chunk = ch) : chunk = next;
+  }
+  return chunk && out.push(chunk), out;
+}
+function wrapNoteForTable(note, maxW, fontSize) {
+  let rawLines = (note ?? "").split(`
+`).map((l) => l.trim()).filter(Boolean);
+  if (rawLines.length === 0) return ["\u2014"];
+  let wrapped = [];
+  for (let raw of rawLines)
+    wrapped.push(...wrapLineToWidth(raw, maxW, fontSize));
+  return wrapped.length > 0 ? wrapped : ["\u2014"];
+}
+function makeCandidate(item, kind, minX, maxX) {
+  if (kind === "left-elbow") {
+    let elbowEndX = item.anchorX - ELBOW_DX, textX2 = elbowEndX - TEXT_GAP;
+    return {
+      kind,
+      textAnchor: "end",
+      elbowEndX,
+      textX: textX2,
+      interval: [textX2 - item.blockW, item.anchorX - 2]
+    };
+  }
+  if (kind === "right-elbow") {
+    let elbowEndX = item.anchorX + ELBOW_DX, textX2 = elbowEndX + TEXT_GAP;
+    return {
+      kind,
+      textAnchor: "start",
+      elbowEndX,
+      textX: textX2,
+      interval: [item.anchorX + 2, textX2 + item.blockW]
+    };
+  }
+  let textX = clamp2(item.anchorX, minX + item.blockW / 2, maxX - item.blockW / 2);
+  return {
+    kind: kind === "direct" ? "direct" : "centered",
+    textAnchor: "middle",
+    elbowEndX: item.anchorX,
+    textX,
+    interval: [textX - item.blockW / 2, textX + item.blockW / 2]
+  };
+}
+function layoutLaneCallouts(cells, boxBottom, minX, maxX) {
+  let items = [];
+  for (let c of cells) {
+    if (!c.attrText && c.noteLines.length === 0) continue;
+    let attrW = c.attrText ? estimateTextWidth(c.attrText, 10.5) : 0, maxNoteW = c.noteLines.reduce((m, line) => Math.max(m, estimateTextWidth(line, 11)), 0), blockW = Math.ceil(Math.max(attrW, maxNoteW)), blockH = (c.attrText ? LINE_H : 0) + c.noteLines.length * LINE_H, naturalTextX = clamp2(c.cx, minX + blockW / 2, maxX - blockW / 2);
+    items.push({
+      fieldId: c.cell.field.id,
+      cellIndex: c.cell.index,
+      anchorX: c.cx,
+      cellW: c.w,
+      attrText: c.attrText,
+      noteLines: c.noteLines,
+      blockW,
+      blockH,
+      naturalInterval: [naturalTextX - blockW / 2, naturalTextX + blockW / 2],
+      naturalTextX
+    });
+  }
+  if (items.length === 0)
+    return { callouts: [], stems: [], bottomY: boxBottom + 6 };
+  let collides = new Array(items.length).fill(!1);
+  for (let i = 0; i < items.length; i += 1)
+    for (let j = i + 1; j < items.length; j += 1)
+      intervalsOverlap(items[i].naturalInterval, items[j].naturalInterval, H_GAP) && (collides[i] = !0, collides[j] = !0);
+  let tiers = [
+    { height: 0, intervals: [] }
+  ], recordedStems = [], drafts = [], collidingIndices = [];
+  items.forEach((item, idx) => {
+    collides[idx] ? collidingIndices.push(idx) : (tiers[0].intervals.push(item.naturalInterval), tiers[0].height = Math.max(tiers[0].height, item.blockH), drafts.push({
+      item,
+      tier: 0,
+      kind: "direct",
+      textAnchor: "middle",
+      elbowEndX: item.anchorX,
+      textX: item.naturalTextX,
+      interval: item.naturalInterval,
+      hasLeader: !1,
+      hasDot: !1
+    }));
+  });
+  let clusters = [];
+  for (let idx of collidingIndices) {
+    let prevCluster = clusters[clusters.length - 1];
+    if (!prevCluster) {
+      clusters.push([idx]);
+      continue;
+    }
+    let lastIdx = prevCluster[prevCluster.length - 1];
+    intervalsOverlap(items[lastIdx].naturalInterval, items[idx].naturalInterval, H_GAP) ? prevCluster.push(idx) : clusters.push([idx]);
+  }
+  let queueEntries = [];
+  for (let cluster of clusters) {
+    let split = Math.ceil(cluster.length / 2), leftHalf = cluster.slice(0, split), rightHalf = cluster.slice(split).reverse();
+    for (let idx of leftHalf) queueEntries.push({ idx, side: "left" });
+    for (let idx of rightHalf) queueEntries.push({ idx, side: "right" });
+  }
+  let ensureTier = (t) => {
+    for (; tiers.length <= t; )
+      tiers.push({ height: 0, intervals: [] });
+  }, canPlace = (itemIdx, t, cand, remainingSet2, checkFutureStems) => {
+    if (cand.interval[0] < minX || cand.interval[1] > maxX) return !1;
+    let tierObj = tiers[t];
+    if (tierObj) {
+      for (let occ of tierObj.intervals)
+        if (intervalsOverlap(cand.interval, occ, H_GAP)) return !1;
+    }
+    for (let stem of recordedStems)
+      if (stem.toTier > t) {
+        let corridor = [stem.x - STEM_PAD, stem.x + STEM_PAD];
+        if (intervalsOverlap(cand.interval, corridor, 0)) return !1;
+      }
+    if (checkFutureStems)
+      for (let otherIdx of remainingSet2) {
+        if (otherIdx === itemIdx) continue;
+        let ox = items[otherIdx].anchorX, corridor = [ox - STEM_PAD, ox + STEM_PAD];
+        if (intervalsOverlap(cand.interval, corridor, 0)) return !1;
+      }
+    return !0;
+  }, remainingSet = new Set(queueEntries.map((e) => e.idx));
+  for (let entry of queueEntries) {
+    let item = items[entry.idx], maxTier = queueEntries.length + 4, placed = null;
+    for (let checkFuture of [!0, !1]) {
+      for (let t2 = 0; t2 <= maxTier; t2 += 1) {
+        let kinds = entry.side === "left" ? t2 === 0 ? ["left-elbow", "centered", "right-elbow"] : ["left-elbow", "right-elbow", "centered"] : t2 === 0 ? ["right-elbow", "centered", "left-elbow"] : ["right-elbow", "left-elbow", "centered"];
+        for (let kind of kinds) {
+          let cand2 = makeCandidate(item, kind, minX, maxX);
+          if (canPlace(entry.idx, t2, cand2, remainingSet, checkFuture)) {
+            placed = { t: t2, cand: cand2 };
+            break;
+          }
+        }
+        if (placed) break;
+      }
+      if (placed) break;
+    }
+    placed || (placed = { t: tiers.length, cand: makeCandidate(item, "centered", minX, maxX) });
+    let { t, cand } = placed;
+    ensureTier(t), tiers[t].intervals.push(cand.interval), tiers[t].height = Math.max(tiers[t].height, item.blockH);
+    let finalKind = cand.kind === "centered" && t === 0 && Math.abs(cand.textX - item.anchorX) < 1 ? "direct" : cand.kind, hasLeader = finalKind !== "direct", hasDot = finalKind === "left-elbow" || finalKind === "right-elbow" || finalKind === "centered" && t > 0;
+    hasLeader && recordedStems.push({ x: item.anchorX, toTier: t }), drafts.push({
+      item,
+      tier: t,
+      kind: finalKind,
+      textAnchor: cand.textAnchor,
+      elbowEndX: cand.elbowEndX,
+      textX: cand.textX,
+      interval: cand.interval,
+      hasLeader,
+      hasDot
+    }), remainingSet.delete(entry.idx);
+  }
+  let tierTopY = [], y = boxBottom + TIER_TOP_PAD;
+  for (let t = 0; t < tiers.length; t += 1)
+    tierTopY.push(y), tiers[t].height > 0 && (y += tiers[t].height + TIER_GAP);
+  let bottomY = tiers.some((ti) => ti.height > 0) ? y - TIER_GAP + 6 : boxBottom + 6;
+  drafts.sort((a, b) => a.item.cellIndex - b.item.cellIndex);
+  let callouts = [], stems = [];
+  for (let d of drafts) {
+    let topY = tierTopY[d.tier], elbowY = topY + 7, toY = d.kind === "centered" ? topY - 4 : elbowY;
+    callouts.push({
+      fieldId: d.item.fieldId,
+      cellIndex: d.item.cellIndex,
+      kind: d.kind,
+      tier: d.tier,
+      anchorX: d.item.anchorX,
+      boxBottom,
+      elbowY,
+      elbowEndX: d.elbowEndX,
+      textAnchor: d.textAnchor,
+      textX: d.textX,
+      topY,
+      attrText: d.item.attrText,
+      noteLines: d.item.noteLines,
+      interval: d.interval,
+      verticalSpan: [topY, topY + d.item.blockH],
+      hasLeader: d.hasLeader,
+      hasDot: d.hasDot
+    }), d.hasLeader && stems.push({
+      fieldId: d.item.fieldId,
+      x: d.item.anchorX,
+      fromY: boxBottom,
+      toY,
+      toTier: d.tier
+    });
+  }
+  return { callouts, stems, bottomY };
+}
+function buildBitfieldRenderPlan(doc, options) {
+  let annotationMode = doc.annotationMode === "table" ? "table" : "callout", totalWidth = Math.max(760, options?.width ?? 960), padX = 28, plotW = totalWidth - padX * 2, layout = computeBitfieldLayout(doc), lanesCount = Math.max(1, doc.lanes), bitW = plotW / Math.max(1, layout.bitsPerLane), topOffset = options?.topOffset ?? 16, minX = 10, maxX = totalWidth - 10, lanes = [], currentY = topOffset;
+  for (let laneIdx = 0; laneIdx < lanesCount; laneIdx += 1) {
+    let laneCells = layout.cells.filter((c) => c.laneIndex === laneIdx), boxY = currentY + 20, hasVertical = !1, maxVertReqH = MIN_VERT_BOX_H, prelim = laneCells.map((cell) => {
+      let x = padX + cell.laneOffsetBits * bitW, w = cell.field.bits * bitW, cx = x + w / 2, rawName = cell.field.name.trim(), isBinarySpread = /^[01xXzZ]+$/.test(rawName) && rawName.length === cell.field.bits && cell.field.bits > 1, labelMode = "none", labelFontSize = 13;
+      if (isBinarySpread)
+        labelMode = "binary", labelFontSize = Math.min(13, Math.max(9.5, bitW * 0.62));
+      else if (rawName) {
+        let innerW = Math.max(6, w - 8), fitSize = [13, 12, 11, 10.5].find(
+          (sz) => estimateTextWidth(rawName, sz) <= innerW
+        );
+        if (fitSize !== void 0)
+          labelMode = "horizontal", labelFontSize = fitSize;
+        else {
+          labelMode = "vertical";
+          let vertSize = w < 20 || estimateTextWidth(rawName, 11.5) > 96 ? 10.5 : 11.5;
+          labelFontSize = vertSize, hasVertical = !0, maxVertReqH = Math.max(maxVertReqH, Math.ceil(estimateTextWidth(rawName, vertSize) + 16));
+        }
+      }
+      let attrText = doc.showAttrRow ? [cell.field.attr?.trim(), cell.field.reset?.trim() ? `rst=${cell.field.reset.trim()}` : ""].filter(Boolean).join(" \xB7 ") : "", noteLines = (cell.field.note ?? "").split(`
+`).map((l) => l.trim()).filter(Boolean);
+      return { cell, x, w, cx, rawName, labelMode, labelFontSize, attrText, noteLines };
+    }), boxH = hasVertical ? Math.min(MAX_BOX_H, Math.max(MIN_VERT_BOX_H, maxVertReqH)) : BASE_BOX_H, cellPlans = prelim.map((p) => ({
+      ...p,
+      boxY,
+      boxH
+    })), boxBottom = boxY + boxH;
+    if (annotationMode === "callout") {
+      let { callouts, stems, bottomY } = layoutLaneCallouts(cellPlans, boxBottom, minX, maxX), laneHeight = bottomY - currentY + 12;
+      lanes.push({
+        laneIndex: laneIdx,
+        topY: currentY,
+        boxY,
+        boxH,
+        height: laneHeight,
+        cells: cellPlans,
+        callouts,
+        stems
+      }), currentY += laneHeight;
+    } else {
+      let laneHeight = 20 + boxH + 14;
+      lanes.push({
+        laneIndex: laneIdx,
+        topY: currentY,
+        boxY,
+        boxH,
+        height: laneHeight,
+        cells: cellPlans,
+        callouts: [],
+        stems: []
+      }), currentY += laneHeight;
+    }
+  }
+  let table = null, totalHeight = currentY + 12;
+  if (annotationMode === "table") {
+    let columns = doc.showAttrRow || doc.fields.some((f) => !!f.attr?.trim() || !!f.reset?.trim()) ? {
+      showAttrCols: !0,
+      bitsX: padX + 14,
+      fieldSwatchX: padX + 102,
+      fieldNameX: padX + 119,
+      accessX: padX + 292,
+      resetX: padX + 392,
+      descX: padX + 502,
+      descMaxW: Math.max(160, plotW - 516)
+    } : {
+      showAttrCols: !1,
+      bitsX: padX + 14,
+      fieldSwatchX: padX + 108,
+      fieldNameX: padX + 125,
+      accessX: padX + 125,
+      resetX: padX + 125,
+      descX: padX + 320,
+      descMaxW: Math.max(200, plotW - 334)
+    }, tableTop = currentY + 10, rowY = tableTop + TABLE_HEADER_H, rows = layout.cells.map((cell) => {
+      let rangeText = cell.msb === cell.lsb ? `[${cell.msb}]` : `[${cell.msb}:${cell.lsb}]`, name = cell.field.name.trim() || (cell.field.reserved ? "Reserved" : "\u2014"), descLines = wrapNoteForTable(cell.field.note, columns.descMaxW, 11.5), height = Math.max(28, 12 + descLines.length * TABLE_LINE_H), row = {
+        fieldId: cell.field.id,
+        index: cell.index,
+        rangeText,
+        name,
+        color: cell.field.color,
+        reserved: !!cell.field.reserved,
+        attr: cell.field.attr?.trim() || "\u2014",
+        reset: cell.field.reset?.trim() || "\u2014",
+        descLines,
+        y: rowY,
+        height
+      };
+      return rowY += height, row;
+    }), tableTotalH = TABLE_HEADER_H + rows.reduce((s, r) => s + r.height, 0);
+    table = {
+      x: padX,
+      y: tableTop,
+      width: plotW,
+      headerHeight: TABLE_HEADER_H,
+      columns,
+      rows,
+      totalHeight: tableTotalH
+    }, totalHeight = tableTop + tableTotalH + 18;
+  }
+  return {
+    annotationMode,
+    totalWidth,
+    padX,
+    plotW,
+    bitW,
+    usedBits: layout.usedBits,
+    overflow: layout.overflow,
+    lanes,
+    table,
+    totalHeight
+  };
+}
+
 // src/model/bitfield-export.ts
 function escapeXml(value) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
+function fmt(n) {
+  return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, "");
+}
 function buildBitfieldExportSvg(doc, options) {
-  let layout = computeBitfieldLayout(doc), totalWidth = Math.max(760, options.width ?? 960), padX = 28, plotW = totalWidth - padX * 2, lanes = Math.max(1, doc.lanes), bitW = plotW / Math.max(1, layout.bitsPerLane), boxH = 40, titleH = options.includeTitle && doc.title.trim() ? 38 : 12, laneHeights = Array.from({ length: lanes }, (_, laneIdx) => {
-    let maxNoteLines = layout.cells.filter((c) => c.laneIndex === laneIdx).reduce((max, c) => {
-      let lines = (c.field.note ?? "").split(`
-`).filter((l) => l.trim().length > 0).length;
-      return Math.max(max, lines);
-    }, 0), attrH = doc.showAttrRow ? 18 : 0, notesH = maxNoteLines > 0 ? maxNoteLines * 15 + 8 : 6;
-    return 24 + boxH + attrH + notesH + 14;
-  }), totalHeight = titleH + laneHeights.reduce((a, b) => a + b, 0) + 12, pal = options.theme === "dark" ? {
+  let totalWidth = Math.max(760, options.width ?? 960), titleH = options.includeTitle && doc.title.trim() ? 38 : 12, plan = buildBitfieldRenderPlan(doc, { width: totalWidth, topOffset: titleH }), totalHeight = plan.totalHeight, pal = options.theme === "dark" ? {
     bg: "#141820",
     stroke: "#dfe5ee",
     tick: "#8592a6",
     text: "#f3f6fa",
     muted: "#9aa6b8",
     attr: "#7eb6ff",
+    leader: "#64748b",
     rsvdFill: "#1b212c",
-    rsvdHatch: "rgba(255,255,255,0.35)"
+    rsvdHatch: "rgba(255,255,255,0.35)",
+    tblHeaderBg: "#1a202b",
+    tblBorder: "#354157",
+    tblDivider: "#232b3a",
+    tblHeaderText: "#aab5c6",
+    tblBits: "#cbd5e1",
+    tblDesc: "#9aa6b8",
+    tblSwatchBorder: "#64748b"
   } : {
     bg: "#ffffff",
     stroke: "#000000",
@@ -658,53 +1009,105 @@ function buildBitfieldExportSvg(doc, options) {
     text: "#111111",
     muted: "#4b5563",
     attr: "#0041c4",
+    leader: "#64748b",
     rsvdFill: "#f5f6f8",
-    rsvdHatch: "rgba(0,0,0,0.35)"
+    rsvdHatch: "rgba(0,0,0,0.35)",
+    tblHeaderBg: "#f8fafc",
+    tblBorder: "#cbd5e1",
+    tblDivider: "#eef2f6",
+    tblHeaderText: "#475569",
+    tblBits: "#334155",
+    tblDesc: "#475569",
+    tblSwatchBorder: "#475569"
   }, parts = [];
   parts.push(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${totalWidth}" height="${totalHeight}" viewBox="0 0 ${totalWidth} ${totalHeight}">`
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${totalWidth}" height="${fmt(totalHeight)}" viewBox="0 0 ${totalWidth} ${fmt(totalHeight)}">`
   ), parts.push("<defs>"), parts.push(
     `<pattern id="bf-rsvd-hatch" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="${pal.rsvdFill}" /><line x1="0" y1="0" x2="0" y2="6" stroke="${pal.rsvdHatch}" stroke-width="0.7" /></pattern>`
   ), parts.push("</defs>"), parts.push("<style>"), parts.push(
-    `.bf-title{font:500 14px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.text}}.bf-bit{font:400 11px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${pal.tick}}.bf-name{font:400 13px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.text}}.bf-attr{font:500 10.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${pal.attr}}.bf-note{font:400 11px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.muted}}`
-  ), parts.push("</style>"), parts.push(`<rect width="${totalWidth}" height="${totalHeight}" fill="${pal.bg}" />`), options.includeTitle && doc.title.trim() && (parts.push(`<text x="${padX}" y="24" class="bf-title">${escapeXml(doc.title)}</text>`), parts.push(
-    `<text x="${totalWidth - padX}" y="24" text-anchor="end" class="bf-bit">${doc.totalBits}-bit \xB7 WaveBench</text>`
+    `.bf-title{font:500 14px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.text}}.bf-bit{font:400 11px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${pal.tick}}.bf-name{font:400 13px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.text}}.bf-name-vert{font:500 11.5px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.text};letter-spacing:0.02em}.bf-attr{font:500 10.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${pal.attr}}.bf-note{font:400 11px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.muted}}.bf-tbl-hdr{font:600 11.5px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.tblHeaderText}}.bf-tbl-bits{font:500 11.5px "SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;fill:${pal.tblBits}}.bf-tbl-name{font:500 12px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.text}}.bf-tbl-attr{font:600 11.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${pal.attr}}.bf-tbl-attr-rsvd{font:500 11.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:${pal.muted}}.bf-tbl-reset{font:400 11.5px "SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;fill:${pal.tblBits}}.bf-tbl-desc{font:400 11.5px "Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft YaHei UI",sans-serif;fill:${pal.tblDesc}}`
+  ), parts.push("</style>"), parts.push(`<rect width="${totalWidth}" height="${fmt(totalHeight)}" fill="${pal.bg}" />`), options.includeTitle && doc.title.trim() && (parts.push(`<text x="${plan.padX}" y="24" class="bf-title">${escapeXml(doc.title)}</text>`), parts.push(
+    `<text x="${totalWidth - plan.padX}" y="24" text-anchor="end" class="bf-bit">${doc.totalBits}-bit \xB7 WaveBench</text>`
   ));
-  let currentY = titleH;
-  for (let laneIdx = 0; laneIdx < lanes; laneIdx += 1) {
-    let boxY = currentY + 20, laneCells = layout.cells.filter((c) => c.laneIndex === laneIdx);
-    for (let cell of laneCells) {
-      let x = padX + cell.laneOffsetBits * bitW, w = cell.field.bits * bitW, fill = cell.field.reserved ? "url(#bf-rsvd-hatch)" : getBitfieldFill(cell.field.color, options.theme);
-      cell.field.bits === 1 ? parts.push(`<text x="${x + w / 2}" y="${boxY - 6}" text-anchor="middle" class="bf-bit">${cell.msb}</text>`) : (parts.push(`<text x="${x + Math.min(bitW / 2, 12)}" y="${boxY - 6}" text-anchor="middle" class="bf-bit">${cell.msb}</text>`), parts.push(`<text x="${x + w - Math.min(bitW / 2, 12)}" y="${boxY - 6}" text-anchor="middle" class="bf-bit">${cell.lsb}</text>`)), parts.push(`<rect x="${x}" y="${boxY}" width="${w}" height="${boxH}" fill="${fill}" stroke="${pal.stroke}" stroke-width="1.15" />`);
-      for (let b = 1; b < cell.field.bits; b += 1) {
-        let tx = x + b * bitW;
-        parts.push(`<line x1="${tx}" y1="${boxY}" x2="${tx}" y2="${boxY + 4}" stroke="${pal.stroke}" stroke-width="0.7" stroke-opacity="0.45" />`), parts.push(`<line x1="${tx}" y1="${boxY + boxH - 4}" x2="${tx}" y2="${boxY + boxH}" stroke="${pal.stroke}" stroke-width="0.7" stroke-opacity="0.45" />`);
+  for (let lane of plan.lanes) {
+    for (let c of lane.cells) {
+      let { cell, x, w, cx, boxY, boxH, rawName, labelMode, labelFontSize } = c, fill = cell.field.reserved ? "url(#bf-rsvd-hatch)" : getBitfieldFill(cell.field.color, options.theme);
+      if (cell.field.bits === 1)
+        parts.push(`<text x="${fmt(cx)}" y="${fmt(boxY - 6)}" text-anchor="middle" class="bf-bit">${cell.msb}</text>`);
+      else {
+        let inset = Math.min(plan.bitW / 2, 12);
+        parts.push(`<text x="${fmt(x + inset)}" y="${fmt(boxY - 6)}" text-anchor="middle" class="bf-bit">${cell.msb}</text>`), parts.push(`<text x="${fmt(x + w - inset)}" y="${fmt(boxY - 6)}" text-anchor="middle" class="bf-bit">${cell.lsb}</text>`);
       }
-      let rawName = cell.field.name.trim();
-      if (/^[01xXzZ]+$/.test(rawName) && rawName.length === cell.field.bits && cell.field.bits > 1)
+      parts.push(
+        `<rect x="${fmt(x)}" y="${fmt(boxY)}" width="${fmt(w)}" height="${fmt(boxH)}" fill="${fill}" stroke="${pal.stroke}" stroke-width="1.15" />`
+      );
+      for (let b = 1; b < cell.field.bits; b += 1) {
+        let tx = x + b * plan.bitW;
+        parts.push(
+          `<line x1="${fmt(tx)}" y1="${fmt(boxY)}" x2="${fmt(tx)}" y2="${fmt(boxY + 4)}" stroke="${pal.stroke}" stroke-width="0.7" stroke-opacity="0.45" />`
+        ), parts.push(
+          `<line x1="${fmt(tx)}" y1="${fmt(boxY + boxH - 4)}" x2="${fmt(tx)}" y2="${fmt(boxY + boxH)}" stroke="${pal.stroke}" stroke-width="0.7" stroke-opacity="0.45" />`
+        );
+      }
+      if (labelMode === "binary") {
+        let fontAttr = labelFontSize !== 13 ? ` style="font-size:${fmt(labelFontSize)}px"` : "";
         for (let b = 0; b < rawName.length; b += 1)
           parts.push(
-            `<text x="${x + (b + 0.5) * bitW}" y="${boxY + boxH / 2}" text-anchor="middle" dominant-baseline="central" class="bf-name">${escapeXml(rawName[b])}</text>`
+            `<text x="${fmt(x + (b + 0.5) * plan.bitW)}" y="${fmt(boxY + boxH / 2)}" text-anchor="middle" dominant-baseline="central" class="bf-name"${fontAttr}>${escapeXml(rawName[b])}</text>`
           );
-      else if (rawName) {
-        let clipId = `bf-clip-${cell.index}`;
-        parts.push(`<clipPath id="${clipId}"><rect x="${x + 3}" y="${boxY + 2}" width="${Math.max(0, w - 6)}" height="${boxH - 4}" /></clipPath>`), parts.push(
-          `<text x="${x + w / 2}" y="${boxY + boxH / 2}" text-anchor="middle" dominant-baseline="central" class="bf-name" clip-path="url(#${clipId})">${escapeXml(rawName)}</text>`
-        );
-      }
-      let noteStartY = boxY + boxH + 15;
-      if (doc.showAttrRow) {
-        let metaText = [cell.field.attr?.trim(), cell.field.reset?.trim() ? `rst=${cell.field.reset.trim()}` : ""].filter(Boolean).join(" \xB7 ");
-        metaText && parts.push(`<text x="${x + w / 2}" y="${boxY + boxH + 14}" text-anchor="middle" class="bf-attr">${escapeXml(metaText)}</text>`), noteStartY = boxY + boxH + 30;
-      }
-      (cell.field.note ?? "").split(`
-`).map((l) => l.trim()).filter(Boolean).forEach((line, lineIdx) => {
+      } else if (labelMode === "horizontal" && rawName) {
+        let clipId = `bf-clip-${cell.index}`, fontAttr = labelFontSize !== 13 ? ` style="font-size:${fmt(labelFontSize)}px"` : "";
         parts.push(
-          `<text x="${x + w / 2}" y="${noteStartY + lineIdx * 15}" text-anchor="middle" class="bf-note">${escapeXml(line)}</text>`
+          `<clipPath id="${clipId}"><rect x="${fmt(x + 2)}" y="${fmt(boxY + 2)}" width="${fmt(Math.max(0, w - 4))}" height="${fmt(boxH - 4)}" /></clipPath>`
+        ), parts.push(
+          `<text x="${fmt(cx)}" y="${fmt(boxY + boxH / 2)}" text-anchor="middle" dominant-baseline="central" class="bf-name"${fontAttr} clip-path="url(#${clipId})">${escapeXml(rawName)}</text>`
         );
-      });
+      } else if (labelMode === "vertical" && rawName) {
+        let clipId = `bf-clip-${cell.index}`, cy = boxY + boxH / 2, fontAttr = labelFontSize !== 11.5 ? ` style="font-size:${fmt(labelFontSize)}px"` : "";
+        parts.push(
+          `<clipPath id="${clipId}"><rect x="${fmt(x + 1.5)}" y="${fmt(boxY + 2)}" width="${fmt(Math.max(0, w - 3))}" height="${fmt(boxH - 4)}" /></clipPath>`
+        ), parts.push(
+          `<g clip-path="url(#${clipId})"><text x="${fmt(cx)}" y="${fmt(cy)}" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 ${fmt(cx)} ${fmt(cy)})" class="bf-name-vert"${fontAttr}>${escapeXml(rawName)}</text></g>`
+        );
+      }
     }
-    currentY += laneHeights[laneIdx];
+    for (let co of lane.callouts) {
+      co.hasLeader && (co.hasDot && parts.push(`<circle cx="${fmt(co.anchorX)}" cy="${fmt(co.boxBottom)}" r="2.2" fill="${pal.leader}" />`), co.kind === "centered" ? parts.push(
+        `<line x1="${fmt(co.anchorX)}" y1="${fmt(co.boxBottom)}" x2="${fmt(co.anchorX)}" y2="${fmt(co.topY - 4)}" stroke="${pal.leader}" stroke-width="1" />`
+      ) : parts.push(
+        `<polyline points="${fmt(co.anchorX)},${fmt(co.boxBottom)} ${fmt(co.anchorX)},${fmt(co.elbowY)} ${fmt(co.elbowEndX)},${fmt(co.elbowY)}" fill="none" stroke="${pal.leader}" stroke-width="1" stroke-linejoin="round" />`
+      ));
+      let lineY = co.topY + 11;
+      co.attrText && (parts.push(
+        `<text x="${fmt(co.textX)}" y="${fmt(lineY)}" text-anchor="${co.textAnchor}" class="bf-attr">${escapeXml(co.attrText)}</text>`
+      ), lineY += 15);
+      for (let line of co.noteLines)
+        parts.push(
+          `<text x="${fmt(co.textX)}" y="${fmt(lineY)}" text-anchor="${co.textAnchor}" class="bf-note">${escapeXml(line)}</text>`
+        ), lineY += 15;
+    }
+  }
+  if (plan.table) {
+    let t = plan.table, cols = t.columns, xEnd = t.x + t.width;
+    parts.push(`<rect x="${fmt(t.x)}" y="${fmt(t.y)}" width="${fmt(t.width)}" height="${fmt(t.headerHeight)}" fill="${pal.tblHeaderBg}" />`), parts.push(`<line x1="${fmt(t.x)}" y1="${fmt(t.y)}" x2="${fmt(xEnd)}" y2="${fmt(t.y)}" stroke="${pal.tblBorder}" stroke-width="1" />`), parts.push(`<line x1="${fmt(t.x)}" y1="${fmt(t.y + t.headerHeight)}" x2="${fmt(xEnd)}" y2="${fmt(t.y + t.headerHeight)}" stroke="${pal.tblBorder}" stroke-width="1" />`);
+    let hdrCy = t.y + t.headerHeight / 2;
+    parts.push(`<text x="${fmt(cols.bitsX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">Bits</text>`), parts.push(`<text x="${fmt(cols.fieldSwatchX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">Field</text>`), cols.showAttrCols && (parts.push(`<text x="${fmt(cols.accessX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">Access</text>`), parts.push(`<text x="${fmt(cols.resetX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">Reset</text>`)), parts.push(`<text x="${fmt(cols.descX)}" y="${fmt(hdrCy)}" dominant-baseline="central" class="bf-tbl-hdr">Description</text>`), t.rows.forEach((row, rIdx) => {
+      let swatchFill = row.reserved ? "url(#bf-rsvd-hatch)" : getBitfieldFill(row.color, options.theme), firstLineCy = row.height <= 30 ? row.y + row.height / 2 : row.y + 14, dividerColor = rIdx === t.rows.length - 1 ? pal.tblBorder : pal.tblDivider;
+      parts.push(`<text x="${fmt(cols.bitsX)}" y="${fmt(firstLineCy)}" dominant-baseline="central" class="bf-tbl-bits">${escapeXml(row.rangeText)}</text>`), parts.push(
+        `<rect x="${fmt(cols.fieldSwatchX)}" y="${fmt(firstLineCy - 5)}" width="10" height="10" rx="2" fill="${swatchFill}" stroke="${pal.tblSwatchBorder}" stroke-width="0.8" />`
+      ), parts.push(
+        `<text x="${fmt(cols.fieldNameX)}" y="${fmt(firstLineCy)}" dominant-baseline="central" class="bf-tbl-name"${row.reserved ? ` fill="${pal.muted}"` : ""}>${escapeXml(row.name)}</text>`
+      ), cols.showAttrCols && (parts.push(
+        `<text x="${fmt(cols.accessX)}" y="${fmt(firstLineCy)}" dominant-baseline="central" class="${row.reserved ? "bf-tbl-attr-rsvd" : "bf-tbl-attr"}">${escapeXml(row.attr)}</text>`
+      ), parts.push(
+        `<text x="${fmt(cols.resetX)}" y="${fmt(firstLineCy)}" dominant-baseline="central" class="bf-tbl-reset">${escapeXml(row.reset)}</text>`
+      )), row.descLines.forEach((line, lIdx) => {
+        let ly = row.descLines.length === 1 && row.height <= 30 ? row.y + row.height / 2 : row.y + 14 + lIdx * 16;
+        parts.push(
+          `<text x="${fmt(cols.descX)}" y="${fmt(ly)}" dominant-baseline="central" class="bf-tbl-desc">${escapeXml(line)}</text>`
+        );
+      }), parts.push(`<line x1="${fmt(t.x)}" y1="${fmt(row.y + row.height)}" x2="${fmt(xEnd)}" y2="${fmt(row.y + row.height)}" stroke="${dividerColor}" stroke-width="1" />`);
+    });
   }
   return parts.push("</svg>"), parts.join(`
 `);
@@ -1367,7 +1770,9 @@ function buildExportSvg(doc, options) {
   if (visibleSignals.forEach((signal, index) => {
     rowIndexMap.set(signal.id, index);
     let rowTop = headerHeight + index * ROW_HEIGHT, rowMidY = rowTop + 28;
-    if (parts.push(`<line x1="12" y1="${rowTop + ROW_HEIGHT}" x2="${totalWidth - RIGHT_PAD}" y2="${rowTop + ROW_HEIGHT}" stroke="${palette.rowSep}" stroke-width="1" />`), parts.push(`<text x="${plotLeft - 14}" y="${rowMidY}" text-anchor="end" dominant-baseline="central" class="wb-name">${escapeXml3(signal.name)}</text>`), parts.push('<g clip-path="url(#wb-plot-clip)">'), signal.kind === "clock") {
+    parts.push(`<line x1="12" y1="${rowTop + ROW_HEIGHT}" x2="${totalWidth - RIGHT_PAD}" y2="${rowTop + ROW_HEIGHT}" stroke="${palette.rowSep}" stroke-width="1" />`);
+    let nameFill = signal.nameColor ?? doc.signalNameColor, nameFillAttr = nameFill ? ` fill="${nameFill}" style="fill:${nameFill}"` : "";
+    if (parts.push(`<text x="${plotLeft - 14}" y="${rowMidY}" text-anchor="end" dominant-baseline="central" class="wb-name"${nameFillAttr}>${escapeXml3(signal.name)}</text>`), parts.push('<g clip-path="url(#wb-plot-clip)">'), signal.kind === "clock") {
       let edges = buildClockEdges(signal, doc.duration, viewStart, viewEnd), d = buildClockWavePath(edges, doc.duration, rowTop, toX, viewStart, viewEnd);
       if (parts.push(`<path d="${d}" fill="none" stroke="${palette.clock}" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="miter" />`), signal.clockArrows)
         for (let edge of edges) {
@@ -1457,7 +1862,12 @@ function buildExportSvg(doc, options) {
 }
 
 // src/model/normalize.ts
-var VALID_UNITS = new Set(TIME_UNITS.map((u) => u.value));
+var VALID_UNITS = new Set(TIME_UNITS.map((u) => u.value)), VALID_HEX3 = /^#[0-9a-f]{6}$/i;
+function normalizeExactHexColor(value) {
+  if (typeof value != "string") return;
+  let trimmed = value.trim();
+  return VALID_HEX3.test(trimmed) ? trimmed.toLowerCase() : void 0;
+}
 function normalizeUnit(value) {
   return typeof value == "string" && VALID_UNITS.has(value) ? value : "ns";
 }
@@ -1475,7 +1885,7 @@ function normalizeSignals(value, duration) {
     let id = typeof candidate.id == "string" && candidate.id.trim() ? candidate.id : `sig-${Date.now()}-${index}`;
     for (; seenIds.has(id); ) id = `${id}-${index}`;
     seenIds.add(id);
-    let color = kind === "clock" ? CLOCK_COLOR : normalizeHexColor(candidate.color) ?? (kind === "bit" ? BIT_DEFAULT_COLOR : DATA_CELL_COLORS[index % DATA_CELL_COLORS.length].value), signal = {
+    let color = kind === "clock" ? CLOCK_COLOR : normalizeHexColor(candidate.color) ?? (kind === "bit" ? BIT_DEFAULT_COLOR : DATA_CELL_COLORS[index % DATA_CELL_COLORS.length].value), nameColor = normalizeExactHexColor(candidate.nameColor), signal = {
       id,
       name: candidate.name,
       kind,
@@ -1483,6 +1893,7 @@ function normalizeSignals(value, duration) {
       high,
       delay,
       color,
+      ...nameColor ? { nameColor } : {},
       hidden: candidate.hidden === !0 ? !0 : void 0,
       locked: candidate.locked === !0 ? !0 : void 0
     };
@@ -1509,9 +1920,9 @@ function normalizeDocument(value) {
   if (duration === null) return null;
   let snap = typeof candidate.snap == "number" && Number.isFinite(candidate.snap) && candidate.snap > 0 ? Math.min(duration, Math.max(1e-4, candidate.snap)) : Math.min(duration, 0.5), signals = normalizeSignals(candidate.signals, duration);
   if (!signals.length) return null;
-  let cursorState = normalizeCursorState(candidate, duration), annotations = normalizeAnnotations(candidate.annotations, signals, duration), gaps = normalizeGaps(candidate.gaps, duration);
+  let cursorState = normalizeCursorState(candidate, duration), annotations = normalizeAnnotations(candidate.annotations, signals, duration), gaps = normalizeGaps(candidate.gaps, duration), title = typeof candidate.title == "string" && candidate.title.trim() ? candidate.title.trim() : typeof candidate.name == "string" && candidate.name.trim() ? candidate.name.trim() : "Timing Diagram", signalNameColor = normalizeExactHexColor(candidate.signalNameColor);
   return {
-    title: typeof candidate.title == "string" && candidate.title.trim() ? candidate.title.trim() : typeof candidate.name == "string" && candidate.name.trim() ? candidate.name.trim() : "Timing Diagram",
+    title,
     signals,
     duration,
     snap,
@@ -1519,7 +1930,8 @@ function normalizeDocument(value) {
     cursors: cursorState.cursors,
     cursorPair: cursorState.cursorPair,
     annotations,
-    gaps
+    gaps,
+    ...signalNameColor ? { signalNameColor } : {}
   };
 }
 
@@ -1544,8 +1956,16 @@ function resolveColor(input, fallback) {
   }
   return fallback;
 }
+function resolveOptionalColor(input) {
+  if (typeof input != "string") return;
+  let trimmed = input.trim();
+  if (!trimmed) return;
+  if (/^#[0-9a-f]{6}$/i.test(trimmed)) return trimmed.toLowerCase();
+  let named = NAMED_COLOR_MAP[trimmed.toLowerCase()];
+  if (named) return named;
+}
 function buildSignalFromSpec(spec, index, duration) {
-  let id = typeof spec.id == "string" && spec.id.trim() ? spec.id.trim() : `sig-${spec.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || index}-${index}`, kind = spec.kind === "clock" || spec.kind === "bit" || spec.kind === "data" ? spec.kind : "data", period = typeof spec.period == "number" && Number.isFinite(spec.period) && spec.period > 0 ? spec.period : 4, rawHigh = typeof spec.high == "number" && Number.isFinite(spec.high) && spec.high > 0 ? spec.high : period / 2, high = kind === "clock" ? clampClockHigh(rawHigh, period) : rawHigh, delay = typeof spec.delay == "number" && Number.isFinite(spec.delay) && spec.delay >= 0 ? spec.delay : 0, defaultColor = kind === "clock" ? CLOCK_COLOR : kind === "bit" ? BIT_DEFAULT_COLOR : DATA_CELL_COLORS[index % DATA_CELL_COLORS.length].value, color = kind === "clock" ? CLOCK_COLOR : resolveColor(spec.color, defaultColor), signal = { id, name: spec.name, kind, period, high, delay, color };
+  let id = typeof spec.id == "string" && spec.id.trim() ? spec.id.trim() : `sig-${spec.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || index}-${index}`, kind = spec.kind === "clock" || spec.kind === "bit" || spec.kind === "data" ? spec.kind : "data", period = typeof spec.period == "number" && Number.isFinite(spec.period) && spec.period > 0 ? spec.period : 4, rawHigh = typeof spec.high == "number" && Number.isFinite(spec.high) && spec.high > 0 ? spec.high : period / 2, high = kind === "clock" ? clampClockHigh(rawHigh, period) : rawHigh, delay = typeof spec.delay == "number" && Number.isFinite(spec.delay) && spec.delay >= 0 ? spec.delay : 0, defaultColor = kind === "clock" ? CLOCK_COLOR : kind === "bit" ? BIT_DEFAULT_COLOR : DATA_CELL_COLORS[index % DATA_CELL_COLORS.length].value, color = kind === "clock" ? CLOCK_COLOR : resolveColor(spec.color, defaultColor), nameColor = resolveOptionalColor(spec.nameColor), signal = { id, name: spec.name, kind, period, high, delay, color, ...nameColor ? { nameColor } : {} };
   if (kind === "clock")
     return signal.clockArrows = normalizeClockArrows(spec.clockArrows), signal.clockLevels = normalizeClockLevels(spec.clockLevels), signal;
   if (kind === "bit")
@@ -1604,7 +2024,7 @@ async function handleCreateTimingDiagram(args) {
   let rawSignals = args.signals;
   if (!Array.isArray(rawSignals) || rawSignals.length === 0)
     throw new Error("`signals` must be a non-empty array of clock, bit, or data signal specs.");
-  let duration = typeof args.duration == "number" && Number.isFinite(args.duration) && args.duration > 0 ? args.duration : 32, snap = typeof args.snap == "number" && Number.isFinite(args.snap) && args.snap > 0 ? Math.min(duration, args.snap) : Math.min(duration, 0.5), unit = normalizeUnit(args.unit), title = typeof args.title == "string" && args.title.trim() ? args.title.trim() : "Timing Diagram", signals = rawSignals.map(
+  let duration = typeof args.duration == "number" && Number.isFinite(args.duration) && args.duration > 0 ? args.duration : 32, snap = typeof args.snap == "number" && Number.isFinite(args.snap) && args.snap > 0 ? Math.min(duration, args.snap) : Math.min(duration, 0.5), unit = normalizeUnit(args.unit), title = typeof args.title == "string" && args.title.trim() ? args.title.trim() : "Timing Diagram", signalNameColor = resolveOptionalColor(args.signalNameColor), signals = rawSignals.map(
     (spec, idx) => buildSignalFromSpec(spec, idx, duration)
   ), cursorState = normalizeCursorState(
     Array.isArray(args.cursors) ? { cursors: args.cursors } : { cursors: [] },
@@ -1621,7 +2041,8 @@ async function handleCreateTimingDiagram(args) {
     unit,
     ...cursorState,
     annotations,
-    gaps
+    gaps,
+    ...signalNameColor ? { signalNameColor } : {}
   });
   if (!doc) throw new Error("Failed to normalize timing diagram document.");
   let writtenFiles = {}, serialized = {
@@ -1658,7 +2079,7 @@ async function handleEditTimingDiagram(args) {
     throw new Error("`inputJsonPath` is required.");
   let absIn = resolve(args.inputJsonPath), parsed = JSON.parse(await readFile(absIn, "utf8")), base = normalizeDocument(parsed);
   if (!base) throw new Error(`File "${absIn}" is not a valid WaveBench timing diagram JSON.`);
-  let duration = typeof args.duration == "number" && Number.isFinite(args.duration) && args.duration > 0 ? args.duration : base.duration, snap = typeof args.snap == "number" && Number.isFinite(args.snap) && args.snap > 0 ? Math.min(duration, args.snap) : Math.min(duration, base.snap), unit = args.unit !== void 0 ? normalizeUnit(args.unit) : base.unit, title = typeof args.title == "string" && args.title.trim() ? args.title.trim() : base.title, signals = [...base.signals];
+  let duration = typeof args.duration == "number" && Number.isFinite(args.duration) && args.duration > 0 ? args.duration : base.duration, snap = typeof args.snap == "number" && Number.isFinite(args.snap) && args.snap > 0 ? Math.min(duration, args.snap) : Math.min(duration, base.snap), unit = args.unit !== void 0 ? normalizeUnit(args.unit) : base.unit, title = typeof args.title == "string" && args.title.trim() ? args.title.trim() : base.title, signalNameColor = args.signalNameColor === "" ? void 0 : args.signalNameColor !== void 0 ? resolveOptionalColor(args.signalNameColor) ?? base.signalNameColor : base.signalNameColor, signals = [...base.signals];
   if (Array.isArray(args.removeSignals) && args.removeSignals.length > 0) {
     let removeSet = new Set(args.removeSignals.map((x) => String(x).toLowerCase()));
     signals = signals.filter(
@@ -1677,16 +2098,25 @@ async function handleEditTimingDiagram(args) {
       if (!op || typeof op.signal != "string") throw new Error("signalEdits requires a signal name or id.");
       let id = resolveSignalId(signals, op.signal), idx = signals.findIndex((s) => s.id === id), signal = signals[idx];
       if (!signal || signal.locked) throw new Error(`Signal missing or locked: ${op.signal}`);
+      let nextSignal = signal, handled = !1;
+      if (op.nameColor !== void 0) {
+        let nc = op.nameColor === "" ? void 0 : resolveOptionalColor(op.nameColor);
+        nextSignal = { ...nextSignal, nameColor: nc }, handled = !0;
+      }
       if (signal.kind === "bit" && (op.bitEdgeStyle === "slanted" || op.bitEdgeStyle === "vertical"))
-        signals[idx] = { ...signal, bitEdgeStyle: op.bitEdgeStyle };
-      else if (signal.kind === "clock" && ["left", "right", "split", "low", "high", "restore", "reset"].includes(op.action)) {
+        nextSignal = { ...nextSignal, bitEdgeStyle: op.bitEdgeStyle }, handled = !0;
+      else if (signal.kind === "clock" && op.action !== void 0) {
+        if (!["left", "right", "split", "low", "high", "restore", "reset"].includes(op.action))
+          throw new Error(`Invalid clock action for ${op.signal}`);
         if (op.action !== "reset" && (!Number.isFinite(op.at) || op.at < 0 || op.at >= duration))
           throw new Error("Clock edit requires at in [0, duration).");
         if (["low", "high", "restore"].includes(op.action) && (!Number.isFinite(op.until) || op.until <= op.at || op.until > duration))
           throw new Error("Clock range requires at < until <= duration.");
-        signals[idx] = { ...signal, clockLevels: editClock(signal, duration, op.action, op.at, op.until) };
-      } else
+        nextSignal = { ...nextSignal, clockLevels: editClock(nextSignal, duration, op.action, op.at, op.until) }, handled = !0;
+      }
+      if (!handled)
         throw new Error(`Invalid signal edit for ${op.signal}`);
+      signals[idx] = nextSignal;
     }
   let { annotations: addedAnns, warnings } = buildAnnotationsFromSpec(
     args.addAnnotations,
@@ -1706,7 +2136,8 @@ async function handleEditTimingDiagram(args) {
     unit,
     ...cursorState,
     annotations,
-    gaps
+    gaps,
+    ...signalNameColor ? { signalNameColor } : {}
   });
   if (!updated) throw new Error("Failed to normalize updated timing diagram.");
   let outJsonPath = typeof args.outputJsonPath == "string" && args.outputJsonPath.trim() ? args.outputJsonPath : absIn, serialized = {
@@ -1754,6 +2185,7 @@ async function handleCreateBitfieldDiagram(args) {
     lanes,
     msbLeft: args.msbLeft !== !1,
     showAttrRow: args.showAttrRow !== !1,
+    annotationMode: args.annotationMode === "table" ? "table" : "callout",
     fields
   });
   if (!doc) throw new Error("Failed to normalize bitfield document.");
@@ -1773,6 +2205,7 @@ async function handleCreateBitfieldDiagram(args) {
     totalBits: doc.totalBits,
     usedBits: layout.usedBits,
     overflow: layout.overflow,
+    annotationMode: doc.annotationMode,
     fields: layout.cells.map((c) => ({
       name: c.field.name || (c.field.reserved ? "Reserved" : ""),
       range: c.msb === c.lsb ? `[${c.msb}]` : `[${c.msb}:${c.lsb}]`,
@@ -1898,7 +2331,7 @@ async function handleValidateJson(args) {
 }
 
 // mcp/server.mjs
-var __dirname = dirname2(fileURLToPath(import.meta.url)), BUNDLED_VERSION = "0.8.1";
+var __dirname = dirname2(fileURLToPath(import.meta.url)), BUNDLED_VERSION = "0.8.2";
 async function loadServerVersion() {
   if (BUNDLED_VERSION) return BUNDLED_VERSION;
   try {
@@ -1920,6 +2353,7 @@ var SERVER_VERSION = await loadServerVersion(), TOOLS = [
         duration: { type: "number", description: "Total timeline range (default 32)." },
         snap: { type: "number", description: "Grid snap step (default 0.5)." },
         unit: { type: "string", enum: ["ps", "ns", "us", "ms", "UI", "cyc"], description: "Time unit (default ns)." },
+        signalNameColor: { type: "string", description: "Optional global font color for the left signal-name column (named color or #rrggbb)." },
         signals: {
           type: "array",
           description: "Ordered list of waveform rows.",
@@ -1934,6 +2368,7 @@ var SERVER_VERSION = await loadServerVersion(), TOOLS = [
               high: { type: "number", description: "Clock high time (< period)." },
               delay: { type: "number", description: "Initial phase delay." },
               color: { type: "string", description: "Color name (blue/green/red/purple/yellow/white) or #rrggbb hex." },
+              nameColor: { type: "string", description: "Optional per-signal font color override for the left signal name (named color or #rrggbb)." },
               clockArrows: { type: "object", description: 'Map of edge key (r0, f0, r1...) to "up" or "down".' },
               clockLevels: { type: "object", additionalProperties: { enum: [0, 1] }, description: "Optional half-cycle overrides. r0:0 suppresses high pulse 0; f1:1 bridges low pulse 1." },
               bitEdgeStyle: { type: "string", enum: ["vertical", "slanted"], description: "BIT edge style. New signals default to vertical." },
@@ -2033,12 +2468,14 @@ var SERVER_VERSION = await loadServerVersion(), TOOLS = [
         duration: { type: "number" },
         snap: { type: "number" },
         unit: { type: "string", enum: ["ps", "ns", "us", "ms", "UI", "cyc"] },
+        signalNameColor: { type: "string", description: 'Set global signal-name column font color (named color or #rrggbb, or "" to reset to theme default).' },
         addSignals: { type: "array", items: { type: "object" } },
         signalEdits: {
           type: "array",
-          description: "Apply in sequence. BIT: bitEdgeStyle. CLK: left/right merge same-level neighbors around at, split there, hold low/high or restore original slots intersecting [at,until), or reset whole clock.",
+          description: 'Apply in sequence. Supports nameColor (per-signal font color, "" to inherit global). BIT: bitEdgeStyle. CLK: left/right merge same-level neighbors around at, split there, hold low/high or restore original slots intersecting [at,until), or reset whole clock.',
           items: { type: "object", required: ["signal"], properties: {
             signal: { type: "string", description: "Signal name or ID." },
+            nameColor: { type: "string", description: 'Per-signal name font color (named color or #rrggbb, or "" to inherit global).' },
             bitEdgeStyle: { enum: ["vertical", "slanted"] },
             action: { enum: ["left", "right", "split", "low", "high", "restore", "reset"] },
             at: { type: "number" },
@@ -2065,6 +2502,7 @@ var SERVER_VERSION = await loadServerVersion(), TOOLS = [
         lanes: { type: "integer", minimum: 1, maximum: 4, description: "Number of stacked bitfield rows (default 1, or 2 for 64-bit)." },
         msbLeft: { type: "boolean", description: "True for standard MSB..LSB left-to-right (default true)." },
         showAttrRow: { type: "boolean", description: "Show RW/RO and reset value row below boxes (default true)." },
+        annotationMode: { type: "string", enum: ["callout", "table"], description: 'Bitfield layout mode: "callout" (default, smart vertical labels + anti-overlap staggered leaders) or "table" (clean boxes + Datasheet field table below).' },
         fields: {
           type: "array",
           description: "Ordered list of bitfields from MSB to LSB (when msbLeft=true).",

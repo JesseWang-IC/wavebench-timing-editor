@@ -21,6 +21,13 @@ import {
 } from './types.ts';
 
 const VALID_UNITS = new Set<string>(TIME_UNITS.map((u) => u.value));
+const VALID_HEX = /^#[0-9a-f]{6}$/i;
+
+function normalizeExactHexColor(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return VALID_HEX.test(trimmed) ? trimmed.toLowerCase() : undefined;
+}
 
 export function normalizeUnit(value: unknown): TimeUnit {
   if (typeof value === 'string' && VALID_UNITS.has(value)) return value as TimeUnit;
@@ -77,6 +84,8 @@ export function normalizeSignals(value: unknown, duration: number): Signal[] {
         : normalizeHexColor(candidate.color)
           ?? (kind === 'bit' ? BIT_DEFAULT_COLOR : DATA_CELL_COLORS[index % DATA_CELL_COLORS.length].value);
 
+    const nameColor = normalizeExactHexColor(candidate.nameColor);
+
     // Note: No longer forces a locked Dout row; users own every row!
     const signal: Signal = {
       id,
@@ -86,6 +95,7 @@ export function normalizeSignals(value: unknown, duration: number): Signal[] {
       high,
       delay,
       color,
+      ...(nameColor ? { nameColor } : {}),
       hidden: candidate.hidden === true ? true : undefined,
       locked: candidate.locked === true ? true : undefined,
     };
@@ -153,6 +163,8 @@ export function normalizeDocument(value: unknown): DiagramDocument | null {
         ? candidate.name.trim()
         : 'Timing Diagram';
 
+  const signalNameColor = normalizeExactHexColor(candidate.signalNameColor);
+
   return {
     title,
     signals,
@@ -163,6 +175,7 @@ export function normalizeDocument(value: unknown): DiagramDocument | null {
     cursorPair: cursorState.cursorPair,
     annotations,
     gaps,
+    ...(signalNameColor ? { signalNameColor } : {}),
   };
 }
 
